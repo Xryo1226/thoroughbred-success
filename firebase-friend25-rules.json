@@ -1,0 +1,141 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "friend25": {
+      "$code": {
+        ".read": "auth != null && data.exists() && (data.child('host').val() === auth.uid || data.child('guest').val() === auth.uid || (!data.child('guest').exists() && !data.child('start').exists()))",
+        ".write": "auth != null && !data.exists() && $code.matches(/^[a-f0-9]{32}$/) && newData.child('host').val() === auth.uid && !newData.hasChild('guest') && !newData.hasChild('a') && !newData.hasChild('b') && !newData.hasChild('start')",
+        ".validate": "newData.hasChildren(['host','created','settings'])",
+        "host": {
+          ".validate": "newData.isString() && (!data.exists() || newData.val() === data.val())"
+        },
+        "created": {
+          ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() : (newData.val() <= now && newData.val() >= now - 60000))"
+        },
+        "settings": {
+          ".validate": "newData.hasChildren(['venue','surface','dist','going'])",
+          "venue": {
+            ".validate": "newData.val() === '東京'"
+          },
+          "surface": {
+            ".validate": "newData.val() === '芝'"
+          },
+          "dist": {
+            ".validate": "newData.val() === 2400"
+          },
+          "going": {
+            ".validate": "newData.val() === '良'"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "guest": {
+          ".write": "auth != null && !data.exists() && data.parent().child('host').exists() && data.parent().child('host').val() !== auth.uid && !data.parent().child('start').exists() && newData.val() === auth.uid",
+          ".validate": "newData.isString()"
+        },
+        "a": {
+          ".validate": "newData.hasChildren(['name','stats','dist','surface','style','jockey','combo','adapt','mastery'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "stats": {
+            ".validate": "newData.hasChildren(['0','1','2','3','4','5'])",
+            "$i": {
+              ".validate": "$i.matches(/^[0-5]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 120"
+            }
+          },
+          "dist": {
+            ".validate": "newData.isNumber() && newData.val() >= 800 && newData.val() <= 4000"
+          },
+          "surface": {
+            ".validate": "newData.val() === '芝' || newData.val() === 'ダート' || newData.val() === '万能'"
+          },
+          "style": {
+            ".validate": "newData.val() === '逃げ' || newData.val() === '先行' || newData.val() === '差し' || newData.val() === '追込'"
+          },
+          "jockey": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 40 && newData.val() % 1 === 0"
+          },
+          "combo": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "adapt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "mastery": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "skills": {
+            "$i": {
+              ".validate": "$i.matches(/^([0-9]|[12][0-9]|3[01])$/) && newData.isString() && newData.val().length <= 30"
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          ".write": "auth != null && auth.uid === data.parent().child('host').val() && !data.parent().child('start').exists()"
+        },
+        "b": {
+          ".validate": "newData.hasChildren(['name','stats','dist','surface','style','jockey','combo','adapt','mastery'])",
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "stats": {
+            ".validate": "newData.hasChildren(['0','1','2','3','4','5'])",
+            "$i": {
+              ".validate": "$i.matches(/^[0-5]$/) && newData.isNumber() && newData.val() >= 1 && newData.val() <= 120"
+            }
+          },
+          "dist": {
+            ".validate": "newData.isNumber() && newData.val() >= 800 && newData.val() <= 4000"
+          },
+          "surface": {
+            ".validate": "newData.val() === '芝' || newData.val() === 'ダート' || newData.val() === '万能'"
+          },
+          "style": {
+            ".validate": "newData.val() === '逃げ' || newData.val() === '先行' || newData.val() === '差し' || newData.val() === '追込'"
+          },
+          "jockey": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 40 && newData.val() % 1 === 0"
+          },
+          "combo": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "adapt": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "mastery": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+          },
+          "skills": {
+            "$i": {
+              ".validate": "$i.matches(/^([0-9]|[12][0-9]|3[01])$/) && newData.isString() && newData.val().length <= 30"
+            }
+          },
+          "$other": {
+            ".validate": false
+          },
+          ".write": "auth != null && auth.uid === data.parent().child('guest').val() && !data.parent().child('start').exists()"
+        },
+        "start": {
+          ".write": "auth != null && auth.uid === data.parent().child('host').val() && !data.exists() && data.parent().hasChildren(['a','b','guest']) && newData.exists()",
+          ".validate": "newData.hasChildren(['seed','at'])",
+          "seed": {
+            ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4294967295 && newData.val() % 1 === 0"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() >= now && newData.val() <= now + 15000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
+  }
+}
