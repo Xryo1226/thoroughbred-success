@@ -147,6 +147,7 @@ body{background:transparent!important}
 .hubFriend42 .hubButtons42 button.hubDanger42{flex:0 0 auto}
 .hubEmpty42{padding:12px 4px;text-align:center;color:#637263;font-size:12px}
 .hubSubheading42{font-size:11px;font-weight:bold;color:#526a57;margin:3px 0 0}
+body:has(#titleScreen) #profileBadge41{display:none!important}
 #titleScreen .titleFriend42{position:relative}
 #titleScreen .titleFriend42 .titleFriendBadge42{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:#a83338;color:#fff;border-radius:99px;min-width:19px;padding:2px 6px;font-size:11px;line-height:1.4}
 </style><script>
@@ -976,7 +977,7 @@ loadFriends26=async function(){let ctx=hub42,el=$('friendList26');if(!ctx||!el)r
 const titleBefore42=titleScreen;
 titleScreen=function(){titleBefore42();let d=$('titleScreen');if(!d)return;let buttons=[...d.querySelectorAll('button')],b=buttons.find(x=>x.textContent.startsWith('プロフィール：')||x.textContent==='トレーナー登録'||x.classList.contains('titleFriend42')),settings=buttons.find(x=>x.textContent.trim()==='設定');if(b){b.classList.add('titleFriend42');b.textContent='フレンド';b.onclick=()=>profile26(!name26(),()=>{d.remove();titleScreen();profile26(false)});if(settings)settings.before(b)}countBadge41()};
 const countBefore42=countBadge41;
-countBadge41=function(){countBefore42();let b=document.querySelector('#titleScreen .titleFriend42');if(!b)return;let n=Object.values(incoming41).filter(x=>x.status==='pending').length;b.textContent='フレンド';if(n)b.append(el42('span','titleFriendBadge42',String(n)));b.setAttribute('aria-label',n?'フレンド 未承認申請'+n+'件':'フレンド');let floating=$('profileBadge41');if(floating)floating.style.display=$('titleScreen')?'none':''};
+countBadge41=function(){countBefore42();let b=document.querySelector('#titleScreen .titleFriend42');if(!b)return;let n=Object.values(incoming41).filter(x=>x.status==='pending').length;b.textContent='フレンド';if(n)b.append(el42('span','titleFriendBadge42',String(n)));b.setAttribute('aria-label',n?'フレンド 未承認申請'+n+'件':'フレンド');};
 
 for(let h of archive)migrateLegend11010(h);
 document.addEventListener('pointerdown',e=>{if(picker105&&!picker105.panel.contains(e.target)&&!picker105.trigger.contains(e.target))closePicker105()},true);migrateNames107();render();titleScreen();warmArt110();boot1061();</script></html>
