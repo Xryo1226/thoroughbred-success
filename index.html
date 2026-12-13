@@ -1752,7 +1752,7 @@ const startSpur52={
  '福島/芝':{1200:[70,10,20,'ポケット']},
  '福島/ダート':{1150:[95,9,14,'芝スタート']},
  '小倉/芝':{1200:[65,10,20,'ポケット']},
- '大井/ダート':{1400:[120,9,21,'引き込み線'],1650:[50,277,88,'左回り専用']},
+ '大井/ダート':{1400:[120,9,21,'引き込み線']},
  '名古屋/ダート':{1700:[100,282,21,'ポケット']},
  '盛岡/ダート':{1200:[80,9,20,'引き込み線'],1400:[150,4,20,'引き込み線'],1600:[230,3,20,'引き込み線']}
 };
@@ -1790,12 +1790,19 @@ function routeRing52(v,kind){
  line52(curve52(leftTop,xy52(15+inset,by),xy52(15+inset,(by+gy)/2)),back1,back2,'第2コーナー'),
  line52(curve52(xy52(15+inset,(by+gy)/2),xy52(15+inset,gy),leftBottom),back2,back3,'第1コーナー'),
  line52([leftBottom,sharedEnd],back3,L,'直線')];
+ // Nakayama separates between turns 2 and 3, unlike Hanshin/Kyoto.
+ if(v==='中山'&&(kind==='t'||kind==='o')){
+  let delta=kind==='o'?L-innerL:0,join=680,split=1050+delta,baseY=82,a=xy52(82,baseY),b=xy52(206,baseY),j=xy52(245,40),k=xy52(70,29),after=xy52(26,54),lb=xy52(48,baseY);
+  let p3=kind==='o'?xy52(221,9):xy52(181,24),p2=kind==='o'?xy52(110,6):xy52(120,25);
+  seg=[line52([a,b],0,home,'直線'),line52(curve52(b,xy52(265,baseY),j),home,join,'第4〜3コーナー'),line52(curve52(j,p3,p2),join,join+(split-join)*.58,'外・内回り'),line52(curve52(p2,xy52(82,kind==='o'?8:25),k),join+(split-join)*.58,split,'向正面'),line52(curve52(k,xy52(21,30),after),split,split+(L-split)*.5,'第2コーナー'),line52(curve52(after,xy52(15,baseY),lb),split+(L-split)*.5,split+(L-split)*.82,'第1コーナー'),line52([lb,a],split+(L-split)*.82,L,'直線')];
+  fork=split;
+ }
  // A common physical height for shared parts of inner/outer loops.
  let cfg={v,lap:L,home,dirt,out:kind==='o'},prof=terrainProfile51(cfg),innerCfg={...cfg,lap:innerL,home:innerSpec[1],out:false},innerProf=dual?terrainProfile51(innerCfg):prof;
  function raw(m){let a=mod52(m,L),s=seg.find(x=>a<=x.m1)||seg.at(-1),p=s.point(a);return {...p,label:s.label}}
- function height(m){if(!prof)return 0;let a=mod52(m,L);if(dual&&outer){if(a>=fork)return terrainHeight51(innerProf,a-(L-innerL),innerL);if(a<=innerSpec[1])return terrainHeight51(innerProf,a,innerL);
+ function height(m){if(!prof)return 0;let a=mod52(m,L);if(dual&&outer){if(a>=fork)return terrainHeight51(innerProf,a-(L-innerL),innerL);if(a<=(v==='中山'?680:innerSpec[1]))return terrainHeight51(innerProf,a,innerL);
  // Blend the outer branch into the common terrain at both joins.
- let t=cl((a-innerSpec[1])/(fork-innerSpec[1]),0,1),z=terrainHeight51(prof,a,L),z0=terrainHeight51(prof,innerSpec[1],L),z1=terrainHeight51(prof,fork,L),i0=terrainHeight51(innerProf,innerSpec[1],innerL),i1=terrainHeight51(innerProf,fork-(L-innerL),innerL);return z+(i0-z0)*(1-t)+(i1-z1)*t}
+ let low=v==='中山'?680:innerSpec[1],t=cl((a-low)/(fork-low),0,1),z=terrainHeight51(prof,a,L),z0=terrainHeight51(prof,low,L),z1=terrainHeight51(prof,fork,L),i0=terrainHeight51(innerProf,low,innerL),i1=terrainHeight51(innerProf,fork-(L-innerL),innerL);return z+(i0-z0)*(1-t)+(i1-z1)*t}
  return terrainHeight51(prof,a,L)}
  return {v,kind,L,home,fork,raw,height,prof,seg,dual};
 }
@@ -1816,12 +1823,12 @@ function route52(r){
  let joinAt= mixedNak?last.L+last.fork: mixedHan?last.L:0;
  // Use remaining metres on the active ring. For Nakayama, the lead-in
  // approaches the inner branch from the outer bend rather than teleporting.
- let leadIn=mixedNak?{length:Math.min(180,d-last.L),join:d-Math.min(180,d-last.L)}:null;
+ let leadIn=mixedNak?{length:d-last.L-680,join:last.L+680}:null;
  function active(m){return mixedHan&&m>joinAt?first:last}
  function rawRing(m){let q=active(m),a=m;if(mixedHan&&m>joinAt)a=m-joinAt;return {...q.raw(a),z:q.height(a),terrain:!!q.prof}}
  function rawAt(m){m=cl(m,0,d);
- if(straight)return {x:82+216*m/d,y:82,z:0,label:'直線',terrain:false};
- if(leadIn&&m>leadIn.join){let b=rawRing(leadIn.join),a={...first.raw(first.fork-100),z:first.height(first.fork-100)},t=(m-leadIn.join)/leadIn.length;return {...mix52(b,a,t),z:b.z+(a.z-b.z)*t,label:'外→内 合流',terrain:!!first.prof}}
+ if(straight)return {x:238-226*m/d,y:82,z:0,label:'直線',terrain:false};
+ if(leadIn&&m>leadIn.join){let a=m-last.L;return {...first.raw(a),z:first.height(a),label:'外→内 合流',terrain:!!first.prof}}
  if(spur&&m>d-spur[0]){let b=rawRing(d-spur[0]),a={x:spur[1],y:spur[2]},t=(m-(d-spur[0]))/spur[0];return {...mix52(b,a,t),z:b.z,label:spur[3],terrain:b.terrain}}
  return rawRing(m)}
  // Shape follows common coordinates. Screen mirroring changes direction only.
@@ -1842,7 +1849,7 @@ function miniMap52(xs,r,lead){
  if(!node){let c=route52(r);if(!Number.isFinite(c.d)||c.d<=0)return;node=el42('div','miniRace50');node.dataset.sig=signature;node.setAttribute('aria-label','競馬場全体・発走地点・高低差（模式図）');
  let svg=miniSvg50('svg',{viewBox:'-6 -5 332 113','aria-hidden':'true'},node),g=miniSvg50('g',{},svg);
  let rings=[c.last];if(c.first!==c.last)rings.push(c.first);else{let data=lap50[c.v];let alt=c.kind==='t'&&data?.o?'o':c.kind==='o'?'t':c.kind==='i'?'d':c.kind==='d'&&data?.i?'i':null;if(alt)rings.unshift(routeRing52(c.v,alt))}
- if(!c.straight)for(let q of rings){let pts=Array.from({length:241},(_,i)=>c.ringPoint(q,q.L*i/240));drawRibbon52(g,pts,c.surface==='ダート',q!==c.last&&q!==c.first,true)}
+ for(let q of rings){let pts=Array.from({length:241},(_,i)=>c.ringPoint(q,q.L*i/240));drawRibbon52(g,pts,c.surface==='ダート',c.straight||q!==c.last&&q!==c.first,true)}
  // Route sample uses race metres directly; same points drive markers and route.
  let pts=Array.from({length:Math.max(100,Math.ceil(c.d/12))+1},(_,i,arr)=>c.point(c.d*i/(Math.max(100,Math.ceil(c.d/12)))));
  if(c.straight)drawRibbon52(g,pts,false);
