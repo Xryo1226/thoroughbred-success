@@ -1834,7 +1834,7 @@ function route52(r){
  // Shape follows common coordinates. Screen mirroring changes direction only.
  function project(p){let x=left&&!straight?320-p.x:p.x,y=p.terrain?35+p.y*.64-p.z*5.1:p.y;return {...p,x,y}}
  let point=m=>project(rawAt(d-cl(m,0,d)));
- function ringPoint(q,m){let p=q.raw(m);return project({...p,z:q.height(m),terrain:!!q.prof})}
+ function ringPoint(q,m){let p=q.raw(m),out=project({...p,z:q.height(m),terrain:!!q.prof});return straight&&left?{...out,x:320-out.x}:out}
  let label=(straight?'直線':kind==='mixed'?'外→内':kind==='o'?'外回り':kind==='i'?'内回り':surface==='芝'&&data.o?'内回り':'')+(straight?'':(kind==='mixed'||kind==='o'||kind==='i'||surface==='芝'&&data.o?'・':'')+(left?'左回り':'右回り'));
  return {v,d,surface,kind,ring,last,first,spur,leadIn,straight,left,label,point,ringPoint,rawAt,active}
 }
