@@ -1134,7 +1134,7 @@ function tapAoi131(panel){if(!canTapAoi131())return;let p=panel.querySelector('p
 document.addEventListener('click',e=>{let panel=e.target.closest('#app .assistant');if(panel&&!e.target.closest('button,input,select,a'))tapAoi131(panel)});
 const renderAoi131=render;render=function(){renderAoi131();let panel=$('app').querySelector('.assistant');if(panel&&s&&!s.retired&&!s.practice&&tab===0&&guide<0&&s.story>=3){panel.style.cursor='pointer';let img=panel.querySelector('.portrait');if(img){img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','七瀬葵と話す');img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tapAoi131(panel)}}}}};
 
-function scaleUI132(){let k=Math.min(window.innerWidth/390,window.innerHeight/800);document.documentElement.style.setProperty('--ui-scale132',String(k));document.documentElement.style.setProperty('--picker-zoom476',String(1/Math.max(.1,k)));document.documentElement.style.setProperty('--ui-bottom132',Math.max(0,window.innerHeight/k-800)+'px')}
+function scaleUI132(){let root=document.documentElement,w=root.clientWidth||window.innerWidth,h=root.clientHeight||window.innerHeight,k=Math.min(w/390,h/800);root.style.setProperty('--ui-scale132',String(k));root.style.setProperty('--picker-zoom476',String(1/Math.max(.1,k)));root.style.setProperty('--ui-bottom132',Math.max(0,h/k-800)+'px')}
 scaleUI132();window.addEventListener('resize',scaleUI132);
 function syncPasture134(){let a=$('app');let art=a?.style.getPropertyValue('--pasture114');if(art)document.documentElement.style.setProperty('--outer-pasture134',art);else document.documentElement.style.removeProperty('--outer-pasture134')}
 const renderPasture134=render;render=function(){renderPasture134();syncPasture134()};
