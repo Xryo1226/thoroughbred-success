@@ -10,14 +10,14 @@ function create(track){
  ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
  track.replaceChildren(canvas);const s={canvas,ctx,doc,dpr,sprites:new Map()};states.set(track,s);return s;
 }
-function paint(track,{xs,leadM,leadX,scale,goalX,bend,surface,replaying,dist,colors,spread,hasOwn,label}){
+function paint(track,{xs,leadM,leadX,scale,goalX,bend,surface,replaying,dist,colors,spread,hasOwn,label,railTravel}){
  let s=states.get(track);if(!s)s=create(track);if(!s)return false;
  const g=s.ctx;
  g.fillStyle='#a8c77e';g.fillRect(0,0,340,205);
  g.beginPath();g.moveTo(0,30+bend(0));g.quadraticCurveTo(170,30+bend(170)-10,340,30);g.lineTo(340,168);g.quadraticCurveTo(170,168+bend(170)-10,0,168+bend(0));g.closePath();
  g.fillStyle=surface==='ダート'?'#bd976a':'#70a65b';g.fill();
  g.beginPath();g.moveTo(0,168+bend(0));g.quadraticCurveTo(170,168+bend(170)-10,340,168);g.strokeStyle='#fff';g.lineWidth=3;g.stroke();
- g.beginPath();for(const {x,major} of visual.railMarks({leadM,leadX,replaying,scale})){const b=bend(x),length=major?18:12;g.moveTo(x,31+b);g.lineTo(x,31+b+length);g.moveTo(x,167+b-length);g.lineTo(x,167+b)}
+ g.beginPath();for(const {x,major} of visual.railMarks({leadM,leadX,replaying,scale,railTravel})){const b=bend(x),length=major?18:12;g.moveTo(x,31+b);g.lineTo(x,31+b+length);g.moveTo(x,167+b-length);g.lineTo(x,167+b)}
  g.globalAlpha=.45;g.lineWidth=1;g.stroke();g.globalAlpha=1;
  if(goalX<=340){g.beginPath();g.moveTo(goalX,30);g.lineTo(goalX,168);g.lineWidth=3;g.stroke()}
  g.textBaseline='alphabetic';
