@@ -1,4 +1,18 @@
 (()=>{'use strict';
+// The VS menu keeps its unlocked audio context alive while this same-origin frame is open.
+let host=null;try{if(window.parent!==window&&window.parent.tsNationalHost57?.owns(window))host=window.parent.tsNationalHost57}catch{}
+if(host){
+ const played=new Set();
+ window.tsNationalAudio={scene(k){host.scene(window,k)},effect(k){host.effect(window,k)},once(id){if(played.has(id))return;played.add(id);host.effect(window,id.split('-').at(-1))}};
+ // Leave the frame, not the game document. Do not reset the host's audio on frame unload.
+ document.addEventListener('click',e=>{
+  const back=e.target.closest('[data-vs-return]');if(back){e.preventDefault();host.close(window);return}
+  const b=e.target.closest('button');if(b&&!b.disabled)host.effect(window,'click');
+ },true);
+ document.addEventListener('pointerdown',()=>host.recover(window),true);
+ host.scene(window,'menu');
+ return;
+}
 const tracks={menu:'../maou_bgm_orchestra14.mp3',race:'../maou_bgm_karaoke_30_toge.mp3'};
 let prefs={bgm:30,se:80};try{Object.assign(prefs,JSON.parse(localStorage.getItem('thoroughbred-success-1-audio')||'{}'))}catch{}
 const level=k=>Math.max(0,Math.min(1,(Number(prefs[k])||0)/100));
