@@ -32,7 +32,7 @@ function results(all,order,special){const b=all.length<=8?8:all.length<=12?12:18
  })}
 function frozen(r,room,all,uid){const list=select(all,r.kind==='special'),at=cutoff(r,room),selected=list.some(e=>e.uid===uid),base={...openView(r,room,all,uid,at),waiting:false,selected,startAt:at+START};
  if(!selected||list.length<6||people(list)<2)return {...base,status:'cancelled',reason:!selected?'出走枠外：ポイント変動なし':'6頭・2人に満たないため開催中止。ポイント変動なし',finishAt:at+GRACE};
- const game=E.simulate(list,base.condition,hash32(r.id+'|'+list.map(e=>e.uid+':'+e.horseId).join('|')),r.kind==='special');
+ const game=E.simulate(list,base.condition,hash32(r.id+'|'+list.map(e=>e.uid+':'+e.horseId).join('|')),r.kind==='special',1);
  return {...base,status:'running',replay:JSON.stringify({pace:game.pace,frames:game.frames,intervalMs:game.intervalMs,durationMs:game.durationMs,roster:game.roster.map(x=>({...x,skills:list.find(e=>e.horseId===x.horseId)?.snapshot.skills||[]})),photo:V?.photo(game.order,game.durationMs)||null}),results:results(list,game.order,r.kind==='special'),finishAt:base.startAt+game.durationMs}
 }
 function view(f,now){if(f.status==='cancelled')return {...f,serverNow:now};if(now<f.finishAt){const {results,...rest}=f;return {...rest,serverNow:now,status:'running'}}return {...f,serverNow:now,status:'finished'}}
