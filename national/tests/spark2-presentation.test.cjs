@@ -93,3 +93,19 @@ test('existing main trainer name is preferred, legacy nickname remains a fallbac
  delete values['ts-rank-spark-name'];a.equal(await stub.window.resolveName(store,async()=>null),'');
  a.equal(stub.window.validName('a'),'');stub.window.openWithName('初回名',true);stub.window.openWithName('初回名',true);a.equal(opens,1);a.equal(values['ts-trainer-name26'],'初回名');a.equal(values['ts-rank-spark-name'],'初回名');
 });
+test('national canvas keeps the exact main geometry and caches numbered horse sprites across frames',()=>{
+ const renderer=require('../spark2-canvas.js');let canvases=0,draws=[],main,created=0;
+ function makeContext(){const c={setTransform(){},translate(){},fillRect(){},beginPath(){},moveTo(){},quadraticCurveTo(){},lineTo(){},closePath(){},fill(){},stroke(){},ellipse(){},fillText(){},drawImage(sprite,x,y,w,h){draws.push({sprite,x,y,w,h})}};return c}
+ const doc={defaultView:{devicePixelRatio:3},createElement(tag){a.equal(tag,'canvas');canvases++;const ctx=makeContext(),canvas={setAttribute(){},getContext:()=>ctx};if(!main)main=canvas;return canvas}};
+ const track={ownerDocument:doc,dataset:{},replaceChildren(...children){created++;this.children=children}};
+ const xs=Array.from({length:18},(_,i)=>({num:i+1,frame:i%8+1,pos:70-i*.2,lane:i%5,h:{},nationalOwn:i<3}));
+ const p={xs,leadM:1120,leadX:310,scale:4,goalX:400,bend:x=>0,surface:'芝',replaying:false,dist:1600,colors:['#fff','#222','#c43d3d','#3169bc','#e2c539','#388b50','#e58a32','#df92b0'],spread:54.4,hasOwn:true,label:'C3'};
+ a.equal(renderer.paint(track,p),true);a.equal(track.dataset.nationalRenderer,'canvas');a.equal(canvases,19);a.equal(created,1);a.equal(draws.length,18);a.equal(draws[0].x,298);a.equal(draws[0].y,140);
+ const sprites=draws.map(x=>x.sprite);draws=[];
+ a.equal(renderer.paint(track,{...p,leadM:1122,leadX:310}),true);a.equal(canvases,19);a.equal(created,1);a.deepEqual(draws.map(x=>x.sprite),sprites);a.equal(draws[0].x,290);a.equal(track.children[0],main);
+ renderer.release(track);a.equal(track.children.length,0);a.equal(track.dataset.nationalRenderer,undefined);
+});
+test('local diagnostics record actual update intervals and separate CPU draw cost',()=>{
+ const {metrics}=require('../spark2-canvas.js'),m=metrics();m.record(0,3);m.record(16,4);m.record(32,5);m.record(92,7);m.pause();
+ const p=m.snapshot('canvas');a.equal(p.frames,4);a.equal(p.fps,33);a.equal(p.slowFrames,1);a.equal(p.maxGapMs,60);a.equal(p.avgPaintMs,4.8);a.equal(p.maxPaintMs,7);a.equal(p.renderer,'canvas');
+});
