@@ -1,0 +1,8 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Dedicated emulator/demo project. All access is through authenticated callable functions.
+    // Do not deploy over an existing production ruleset.
+    match /{document=**} { allow read, write: if false; }
+  }
+}
