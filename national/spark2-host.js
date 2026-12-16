@@ -15,7 +15,7 @@ function createHost({win,doc,music,recover,sound,createRaceView,preload}){
   if(frame)return;
   scene('menu');preload?.();previousFocus=doc.activeElement;menu=doc.getElementById('vs117');previousInert=!!menu?.inert;if(menu){menu.inert=true;previousMenuVisibility=menu.style?.visibility||'';if(menu.style)menu.style.visibility='hidden'}
   frame=doc.createElement('iframe');frame.id='tsNationalFrame57';frame.title='全国オンライン対戦';frame.setAttribute('allow','autoplay');frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#e8ede5;z-index:2147483646';
-  frame.src='national/spark2.html?v=11061&embed=1';doc.body.append(frame);
+  frame.src='national/spark2.html?v=11063&embed=1';doc.body.append(frame);
   try{if(!win.history.state?.[historyKey])win.history.pushState({...win.history.state,[historyKey]:true},'',win.location.href)}catch{}
  }
  return {api,open,restore};
