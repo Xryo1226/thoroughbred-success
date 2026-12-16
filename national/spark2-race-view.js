@@ -7,7 +7,7 @@ function sample(replay,elapsed){
  const duration=replay.durationMs,p=replay.photo;let t=clamp(elapsed,0,duration),mode='';
  if(elapsed>=duration&&p){const e=elapsed-duration,span=(p.stop-p.start)*15;if(e<span){t=p.start+e/15;mode='slow'}else if(e<span+34*45){t=p.stop;mode='freeze'}else if(e<span+44*45){t=Math.min(duration,p.stop+e-span-34*45);mode='runout'}}
  const frame=clamp(t/replay.intervalMs,0,replay.frames.length-1),i=Math.floor(frame),j=Math.min(i+1,replay.frames.length-1),f=frame-i;
- return {elapsed,mode,phase:elapsed<0?'pre':elapsed>=presentationDuration(replay)?'goal':'race',points:replay.frames[i].map((xy,k)=>[xy[0]+(replay.frames[j][k][0]-xy[0])*f,xy[1]])};
+ return {elapsed,mode,phase:elapsed<0?'pre':elapsed>=presentationDuration(replay)?'goal':'race',points:replay.frames[i].map((xy,k)=>[xy[0]+(replay.frames[j][k][0]-xy[0])*f,xy[1]+(replay.frames[j][k][1]-xy[1])*f])};
 }
 function photo(order,duration){const x=order.slice(0,5).find((v,i)=>[order[i-1],order[i+1]].some(y=>y&&Math.abs(y.time-v.time)<=.160001));if(!x)return null;const stop=clamp(x.time*180,0,duration);return {start:Math.max(0,stop-225),stop}}
 const api={sample,presentationDuration,photo};
