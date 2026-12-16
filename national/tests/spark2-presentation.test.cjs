@@ -75,10 +75,10 @@ test('national screen draws up to 60fps from its monotonic server-adjusted repla
 test('SVG background reuses four paths, ignores camera zoom jumps, and only moves for actual travel',()=>{
  const {ground,infoDue}=require('../spark2-smooth.js');let created=0;const doc={createElementNS(){created++;return {attrs:{},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v}}}};
  const node={ownerDocument:doc,children:[],replaceChildren(){this.children=[]},append(x){this.children.push(x)}};
- const frame={bend:()=>0,leadX:310,leadM:900,scale:4,goalX:400,surface:'芝',replaying:false};
+ const frame={bend:()=>0,leadX:310,leadM:900,scale:4,goalX:400,surface:'芝',replaying:false,railTravel:3600};
  ground(node,frame);a.equal(created,4);const marks=node.children[2].attrs.d;
  ground(node,{...frame,scale:2});a.equal(created,4);a.equal(node.children[2].attrs.d,marks);
- ground(node,{...frame,leadM:904,scale:2});a.equal(created,4);a.notEqual(node.children[2].attrs.d,marks);
+ ground(node,{...frame,leadM:904,scale:2,railTravel:3608});a.equal(created,4);a.notEqual(node.children[2].attrs.d,marks);
  ground(node,{...frame,leadM:906,scale:2,goalX:300});a.equal(node.children[3].attrs.d,'M300 30v138');
  a.equal(infoDue(node,0,''),true);a.equal(infoDue(node,16,''),false);a.equal(infoDue(node,45,''),true);a.equal(infoDue(node,46,'slow'),true);
 });
@@ -112,14 +112,14 @@ test('local diagnostics record actual update intervals and separate CPU draw cos
 
 test('rail motion stays visible even in a wide, steady pack and avoids identical repeating frames',()=>{
  const {railMarks,strideOffset,cameraScale}=require('../spark2-smooth.js');
- let base={leadM:1000,leadX:310,replaying:false,scale:1};
+ let base={leadM:1000,leadX:310,replaying:false,scale:1,railTravel:3000};
  a.deepEqual(railMarks(base),railMarks({...base,scale:8}));
  // One ordinary post interval: length pattern still changes (no exact visual strobe).
- const shifted=railMarks({...base,leadM:1016});
+ const shifted=railMarks({...base,leadM:1016,railTravel:3048});
  a.deepEqual(shifted.map(x=>x.x),railMarks(base).map(x=>x.x));a.notDeepEqual(shifted,railMarks(base));
- const wrapBefore=railMarks({...base,leadM:1007.999}),wrapAfter=railMarks({...base,leadM:1008.001});
+ const wrapBefore=railMarks({...base,leadM:1007.999,railTravel:3023.997}),wrapAfter=railMarks({...base,leadM:1008.001,railTravel:3024.003});
  a.equal(wrapBefore[0].major,wrapAfter[1].major);a.ok(Math.abs(wrapBefore[0].x-wrapAfter[1].x)<.01);
- const moved=railMarks({...base,leadM:1001.5});a.notEqual(moved[0].x,railMarks(base)[0].x);
+ const moved=railMarks({...base,leadM:1001.5,railTravel:3004.5});a.notEqual(moved[0].x,railMarks(base)[0].x);
  const z={};const before=cameraScale(z,120,0),after=cameraScale(z,125,16);a.equal(after,before);a.ok(125*after<=260);
  const wide=cameraScale(z,300,32);a.ok(300*wide<=260);
  const h={num:1,pos:50};a.notEqual(strideOffset(h,1600),strideOffset({...h,pos:50.1},1600));a.ok(Math.abs(strideOffset(h,1600))<=1.15);
@@ -134,4 +134,23 @@ test('local diagnostics distinguish actual replay stoppage from steady pack form
  a.equal(m.snapshot('canvas').maxReplayStallMs,32);
  m.pause();m.record(1000,2,29.2);m.record(1016,2,29.3);
  a.equal(m.snapshot('canvas').maxReplayStallMs,32);
+});
+
+test('national rail timeline matches Dream race projected forward travel at all field sizes',()=>{
+ for(const n of [6,8,12,18]){
+  const game=E.simulate(entries(n),race.condition,444,false,1),rail=V.railTimeline(game,1600);
+  let previous=null,reference=0,midDistance=0,midTime=0,midRail=0;
+  for(let i=0;i<game.frames.length;i++){
+   const points=game.frames[i],lead=Math.max(...points.map(p=>p[0]))*16,tail=Math.min(...points.map(p=>p[0]))*16;
+   const blend=Math.max(0,Math.min(1,(65-(1600-lead))/40)),scale=Math.min(8,260/Math.max(32,lead-tail))*(1-blend)+5*blend;
+   if(previous){reference+=Math.max(0,lead-previous.lead)*(scale+previous.scale)/2;
+    if(lead>=320&&lead<=1200){midDistance+=lead-previous.lead;midTime+=.045;midRail+=rail.at(i*45)-rail.at((i-1)*45)}
+   }
+   a.ok(Math.abs(rail.at(i*45)-reference)<1e-7);
+   if(i>0)a.ok(rail.at((i-.5)*45)>=rail.at((i-1)*45));
+   previous={lead,scale};
+  }
+  a.ok(midRail/midTime>midDistance/midTime*3);
+  a.equal(V.sample(game,game.durationMs).phase,'goal');
+ }
 });
