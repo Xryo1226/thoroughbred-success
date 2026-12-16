@@ -3,7 +3,7 @@
 let host=null;try{if(window.parent!==window&&window.parent.tsNationalHost57?.owns(window))host=window.parent.tsNationalHost57}catch{}
 if(host){
  const played=new Set();
- window.tsNationalAudio={scene(k){host.scene(window,k)},effect(k){host.effect(window,k)},once(id){if(played.has(id))return;played.add(id);host.effect(window,id.split('-').at(-1))}};
+ window.tsNationalAudio={mount(p){return host.mount?.(window,p)},frame(p){host.frame?.(window,p)},unmount(){host.unmount?.(window)},scene(k){host.scene(window,k)},effect(k){host.effect(window,k)},once(id){if(played.has(id))return;played.add(id);host.effect(window,id.split('-').at(-1))}};
  // Leave the frame, not the game document. Do not reset the host's audio on frame unload.
  document.addEventListener('click',e=>{
   const back=e.target.closest('[data-vs-return]');if(back){e.preventDefault();host.close(window);return}
