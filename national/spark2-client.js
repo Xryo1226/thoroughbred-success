@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id),S=window.TSSparkCore,E=window.TSSparkEng
 let uid='',trainerName='',service=null,connected=false,offset=0,offsetReady=false,initPromise=null;
 function message(t,e=false){$('status').textContent=t;$('status').classList.toggle('err',e)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(Number(v)||0)));
+const combos=h=>Object.fromEntries(Object.entries(h?.combos||h?.peakSnapshot?.combos||{}).filter(([k,v])=>/^(?:[0-9]|[1-3][0-9])$/.test(k)&&Number.isFinite(Number(v))).map(([k,v])=>[k,clamp(v,0,100)]));
 function source(){
  const fixtures=['C3','C2'].flatMap(c=>[0,1,2].map(i=>({id:'test'+c+'_'+i,class:c,snapshot:{name:'テスト'+c+'-'+(i+1)+' '+trainerName.slice(0,10),stats:i?[82,76,82,76,74,76]:[78,72,78,72,70,72],dist:1600,surface:'芝',surfaceAdapt45:0,style:'先行',adapt:0,mastery:0,skills:['末脚○'],combos:{}}})));
  let archive=[];try{const d=JSON.parse(localStorage.getItem('thoroughbred-success-1')||'null');if(Array.isArray(d?.archive))archive=d.archive}catch{}
@@ -13,7 +14,7 @@ function source(){
  const id='horse'+S.hash32(String(h.owner112||h.name+'|'+i)).toString(36);if(seen.has(id))continue;seen.add(id);
  const level=h.surface==='万能'?4:clamp(h.surfaceAdapt45,0,4),surfaceAdapt45=Math.min(4,level+clamp(h.surfaceBoost472,0,4)),sf=surfaceAdapt45===4?'万能':h.surface||p.surface||'芝';
  const style=E.styles.includes(p.style||h.style)?p.style||h.style:'先行';
- const snapshot={name:h.name.trim().slice(0,40),stats:stats.map((v,j)=>Math.min(150,clamp(v,1,120)+clamp(h.enhance47?.[j],0,150))),dist:clamp(Number(p.dist||h.dist)||2000,800,4000),surface:['芝','ダート','万能'].includes(sf)?sf:'芝',surfaceAdapt45,style,adapt:Math.min(10,Math.max(clamp(h.adapt,0,10),clamp(p.adapt,0,10))+clamp(h.adaptBoost472,0,10)),mastery:clamp(p.mastery||h.mastery,0,100),skills:[...new Set((Array.isArray(h.skills)?h.skills:Array.isArray(p.skills)?p.skills:[]).filter(k=>E.allowedSkills.includes(k)))].slice(0,64),combos:{}};
+ const snapshot={name:h.name.trim().slice(0,40),stats:stats.map((v,j)=>Math.min(150,clamp(v,1,120)+clamp(h.enhance47?.[j],0,150))),dist:clamp(Number(p.dist||h.dist)||2000,800,4000),surface:['芝','ダート','万能'].includes(sf)?sf:'芝',surfaceAdapt45,style,adapt:Math.min(10,Math.max(clamp(h.adapt,0,10),clamp(p.adapt,0,10))+clamp(h.adaptBoost472,0,10)),mastery:clamp(p.mastery||h.mastery,0,100),skills:[...new Set((Array.isArray(h.skills)?h.skills:Array.isArray(p.skills)?p.skills:[]).filter(k=>E.allowedSkills.includes(k)))].slice(0,64),combos:combos(h)};
  out.push({id,class:'C3',snapshot});
  }return [...out,...fixtures];
 }
