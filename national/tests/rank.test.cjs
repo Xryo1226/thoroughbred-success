@@ -1,5 +1,6 @@
 'use strict';
 const test=require('node:test'),a=require('node:assert/strict');
+const {authority,hash}=require('../functions/horse-proof.cjs');const auth=authority('rank-test-key-only-not-production-1234567890',{allowDev:true});
 const core=require('../functions/rank-core.cjs'),engine=require('../functions/race-engine.cjs'),{service,PREFIX}=require('../functions/rank-service.cjs'),{DB}=require('./fake-db.cjs');
 function horse(i,cls='C3',rp=1000){return {ownerUid:'u'+i,provenance:'server-v1',eligible:true,retired:true,class:cls,rp,cp:50,revision:0,snapshot:{name:'テスト馬'+i,stats:Array(6).fill(60+i%25),dist:1600,surface:'芝',surfaceAdapt45:0,style:'先行',adapt:0,mastery:0,skills:[],combos:{}}}}
 function entries(n,cls='C3'){return Array.from({length:n},(_,i)=>core.createEntry('u'+i,'h'+i,horse(i,cls),{style:engine.styles[i%4],jockey:i%40},0))}
@@ -21,9 +22,9 @@ test('real TS race engine deterministic, complete field 7–18, byte bounded',()
  for(let n=7;n<=18;n++){const e=entries(n),r=engine.simulate(e,condition,123),r2=engine.simulate(e,condition,123);a.deepEqual(r,r2);a.equal(r.order.length,n);a.equal(new Set(r.order.map(x=>x.uid)).size,n);a.ok(r.frames.every(f=>f.length===n&&f.every(([pos,lane])=>Number.isFinite(pos)&&pos>=0&&lane>=0&&lane<5)));a.ok(JSON.stringify(r).length<700000)}
 });
 async function setup(n,cls='C3'){
- const db=new DB();let now=core.ROUND_MS*100+1000;const rank=service(db,{clock:()=>now,randomSeed:()=>123});
+ const db=new DB();let now=core.ROUND_MS*100+1000;const rank=service(db,{clock:()=>now,randomSeed:()=>123,verifyHorse:auth.verify});
  await db.collection(PREFIX+'Config').doc('main').set({enabled:true});
- for(let i=0;i<n;i++)await db.collection(PREFIX+'Horses').doc('h'+i).set(horse(i,cls,1000+i));
+ for(let i=0;i<n;i++)await db.collection(PREFIX+'Horses').doc('h'+i).set(auth.certifyDev(horse(i,cls,1000+i),'h'+i,'fixture'+i,0,hash(i)));
  return {db,rank,setNow:v=>now=v,now:()=>now,join:(i,extra={})=>rank.join('u'+i,{horseId:'h'+i,style:'先行',jockey:i%40,trainerName:'調教師'+i,window:core.slot(now),...extra}),read:async(c,id)=>(await db.collection(PREFIX+c).doc(id).get()).data()};
 }
 test('6 players cancel with no awards and can enter again',async()=>{
