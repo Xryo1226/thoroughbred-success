@@ -8,7 +8,7 @@ const red065=['右回り×','左回り×','小回り×','大回り×','急坂×'
 const gold065=[...Object.keys(courses065).map(k=>k+'巧者'),'異次元の末脚','無尽蔵の体力','驚異の勝負根性','逃走劇','高速巡航','捲りの達人','大舞台の鬼','道悪の鬼','ロケットスタート','自在の脚'];
 const styles=['逃げ','先行','差し','追込'];
 const cl=(x,a,b)=>Math.max(a,Math.min(b,x));
-function simulate(entries,condition,seed,special=false){
+function simulate(entries,condition,seed,special=false,replayStep=3){
 let state=seed>>>0; const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}; const rnd=(a,b)=>a+random()*(b-a);
 function course195(r){let n=r[0],venue=r[9]||({'フェブラリーS':'東京','弥生賞':'中山','スプリングS':'中山','高松宮記念':'中京','大阪杯':'阪神','青葉賞':'東京','桜花賞':'阪神','皐月賞':'中山','天皇賞春':'京都','NHKマイルC':'東京','オークス':'東京','日本ダービー':'東京','安田記念':'東京','宝塚記念':'阪神','帝王賞':'大井','札幌記念':'札幌','神戸新聞杯':'阪神','スプリンターズS':'中山','凱旋門賞':'ロンシャン','秋華賞':'京都','菊花賞':'京都','天皇賞秋':'東京','エリザベス女王杯':'京都','マイルCS':'京都','ジャパンC':'東京','チャンピオンズC':'中京','朝日杯FS':'阪神','有馬記念':'中山','ホープフルS':'中山','東京大賞典':'大井'}[n]||'');let straight=r[4]===1000&&/新潟/.test(n+venue);return {venue,straight,left:/東京|新潟|中京/.test(n+venue),long:/東京|新潟/.test(n+venue)? .25:.18,hill:/中山|阪神|東京|中京/.test(n+venue)}}
 function step195(xs,r,f,pace,tick){
@@ -72,10 +72,16 @@ function view067(p,t){const clock=replayClock1021(p,t);return p.xs.map((x,i)=>{l
  });
  const pace=pace115(xs.map(x=>x.style),random),replay=plan067(xs,r,f,pace);
  if(xs.some(x=>!Number.isFinite(x.finish)||!Number.isFinite(x.displayFinish067)))throw Error('Race simulation did not finish');
- const frames=[],ticks=3;
- for(let t=0;t<=replay.end;t+=ticks)frames.push(view067(replay,t).map(x=>[Math.round(Math.min(104,x.pos)*100)/100,x.lane]));
- if(replay.end%ticks)frames.push(view067(replay,replay.end).map(x=>[Math.round(Math.min(104,x.pos)*100)/100,x.lane]));
+ // 45ms full-resolution view for national multi-entry races. Keep old consumers
+ // and the canonical settlement deadline compatible with the former 135ms grid.
+ const frames=[],ticks=replayStep===1?1:3,end=Math.ceil(replay.end/3)*3;
+ if(ticks===1){
+   for(let t=0;t<=end;t++)frames.push(view067(replay,Math.min(t,replay.end)).map(x=>[x.pos,x.lane]));
+ }else{
+   for(let t=0;t<=replay.end;t+=ticks)frames.push(view067(replay,t).map(x=>[Math.round(Math.min(104,x.pos)*100)/100,x.lane]));
+   if(replay.end%ticks)frames.push(view067(replay,replay.end).map(x=>[Math.round(Math.min(104,x.pos)*100)/100,x.lane]));
+ }
  const order=[...xs].sort((a,b)=>a.finish-b.finish||a.num-b.num).map((x,i)=>({uid:shuffled[x.num-1].uid,horseId:shuffled[x.num-1].horseId,num:x.num,place:i+1,name:x.n,time:Math.round(x.displayFinish067*.25*100)/100}));
- return {pace,frames,intervalMs:ticks*45,durationMs:Math.ceil(replay.end/ticks)*ticks*45,roster:xs.map(x=>({uid:shuffled[x.num-1].uid,horseId:shuffled[x.num-1].horseId,num:x.num,frame:x.frame,name:x.n,style:x.style})),order};
+ return {pace,frames,intervalMs:ticks*45,durationMs:end*45,roster:xs.map(x=>({uid:shuffled[x.num-1].uid,horseId:shuffled[x.num-1].horseId,num:x.num,frame:x.frame,name:x.n,style:x.style})),order};
 }
 module.exports={simulate,courses:courses065,jockeyNames:jNames197,styles,allowedSkills:[...blue065,...red065,...gold065,'末脚の鬼','不屈の闘志','道悪巧者','砂上の覇者','電光石火','豪脚一閃']};
