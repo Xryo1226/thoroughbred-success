@@ -1,0 +1,4 @@
+{
+  "functions":[{"source":"beta-build","codebase":"national-beta","ignore":["node_modules",".git",".runtimeconfig.json","firebase-debug.log","firebase-debug.*.log"]}],
+  "firestore":[{"database":"ts-rank-beta","rules":"firestore.beta.rules","indexes":"firestore.beta.indexes.json"}]
+}
