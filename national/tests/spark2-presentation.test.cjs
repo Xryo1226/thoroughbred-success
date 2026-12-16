@@ -157,8 +157,8 @@ test('national rail timeline matches Dream race projected forward travel at all 
 });
 
 test('the real main-game painter generates exactly the same rail and horse coordinates for the national replay',()=>{
- const source=fs.readFileSync(require.resolve('../../index.html'),'utf8'),start=source.indexOf('function paint195('),end=source.indexOf('const coats196=',start),body=source.slice(start,end);
- a.ok(!/nationalSmooth|strideOffset|TSNationCanvas|railTravel|cameraScale/.test(body));
+ const source=fs.readFileSync(require.resolve('../../index.html'),'utf8'),start=source.indexOf('function railTravel195('),end=source.indexOf('const coats196=',start),body=source.slice(start,end);
+ a.ok(!/nationalSmooth|strideOffset|TSNationCanvas|cameraScale/.test(body));
  a.ok(source.includes('createView({doc:document,paint:paint195,'));
  a.ok(!source.includes('src="national/spark2-canvas.js'));a.ok(!source.includes('src="national/spark2-smooth.js'));
  function render(xs,r,pace,replayMode=''){
@@ -181,4 +181,23 @@ test('the real main-game painter generates exactly the same rail and horse coord
   }
  }
 
+});
+
+test('wide field no longer freezes or reverses the shared fence scroll while leader advances',()=>{
+ const source=fs.readFileSync(require.resolve('../../index.html'),'utf8'),start=source.indexOf('function railTravel195('),end=source.indexOf('function paint195(',start),ctx={};
+ vm.runInNewContext(source.slice(start,end)+';this.travel=railTravel195',ctx);
+ const d=2200,es=entries(6).map((e,i)=>({...e,jockey:i%10,style:['逃げ','先行','差し','追込'][i%4],snapshot:{...e.snapshot,dist:d,stats:Array(6).fill(i===0?25:100),skills:[]}}));
+ const game=E.simulate(es,{venue:'新潟',surface:'芝',dist:d,going:'不良'},444,false,1);
+ const positions=t=>V.sample(game,t).points.map(x=>x[0]*d/100);
+ const oldTravel=ps=>Math.max(...ps)*Math.min(8,260/Math.max(32,Math.max(...ps)-Math.min(...ps)));
+ const p1=positions(13000),p2=positions(14000),lead1=Math.max(...p1),lead2=Math.max(...p2);
+ a.ok(lead2-lead1>80);
+ a.ok(Math.abs(oldTravel(p2)-oldTravel(p1))<15,'reproduces almost stationary old fence');
+ a.ok(ctx.travel(lead2,d,false)-ctx.travel(lead1,d,false)>640);
+ // When the ordinary camera is at 8px/m, the existing Dream motion is exact.
+ for(const metres of [0,150,600,1200,2000])a.equal(ctx.travel(metres,d,false),metres*8);
+ // Continuous forward motion through the goal blend, no phase reset.
+ for(let m=0;m<d+100;m+=.5){const delta=ctx.travel(m+.5,d,false)-ctx.travel(m,d,false);a.ok(delta>=2.5-1e-8&&delta<=4+1e-8)}
+ // In slow-motion photo replay the original fixed camera has fixed scenery.
+ a.equal(ctx.travel(d-5,d,true)-(196-5*5),ctx.travel(d+5,d,true)-(196+5*5));
 });
