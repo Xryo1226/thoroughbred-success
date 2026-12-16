@@ -34,7 +34,7 @@ function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,rec
  // Anchor to server-adjusted wall time once, then use a monotonic clock.
  function stopClock(){if(request!==null&&caf)caf(request);request=null}
  function tick(ts){request=null;if(closed)return;
-  if(ts-lastDraw>=15.8){lastDraw=ts;const mono=monotonic(),wall=now();let wallEstimate=epoch+Math.max(0,mono-startMono);if(Math.abs(wall-wallEstimate)>250){epoch=wall;startMono=mono;wallEstimate=wall}const frame=sample(replay,wallEstimate+(payload.offset||0)-race.startAt);const before=monotonic();update(frame);if(frame.phase==='race'&&!frame.mode&&frame.elapsed<replay.durationMs)metrics?.record(ts,monotonic()-before);else metrics?.pause();if(frame.phase==='goal')return}
+  if(ts-lastDraw>=15.8){lastDraw=ts;const mono=monotonic(),wall=now();let wallEstimate=epoch+Math.max(0,mono-startMono);if(Math.abs(wall-wallEstimate)>250){epoch=wall;startMono=mono;wallEstimate=wall}const frame=sample(replay,wallEstimate+(payload.offset||0)-race.startAt);const before=monotonic();update(frame);if(frame.phase==='race'&&!frame.mode&&frame.elapsed<replay.durationMs)metrics?.record(ts,monotonic()-before,Math.max(...frame.points.map(x=>x[0])));else metrics?.pause();if(frame.phase==='goal')return}
   if(!closed&&raf)request=raf(tick);
  }
  if(sample&&raf)tick(monotonic());
