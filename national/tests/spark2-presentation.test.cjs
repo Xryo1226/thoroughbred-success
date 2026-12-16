@@ -56,21 +56,22 @@ test('45ms full-resolution replay preserves 135ms race settlement and all offici
   }
  }
 });
-test('linear interpolation also smooths lane changes and preserves exact sampled positions',()=>{
+test('position interpolation uses the same discrete lane as the main game',()=>{
  const replay={durationMs:90,intervalMs:45,frames:[[[0,1]],[[10,3]],[[20,4]]],photo:null};
- a.deepEqual(V.sample(replay,22.5).points,[[5,2]]);
+ a.deepEqual(V.sample(replay,22.5).points,[[5,1]]);
  a.deepEqual(V.sample(replay,45).points,[[10,3]]);
  a.deepEqual(V.sample(replay,90).points,[[20,4]]);
 });
-test('national screen draws up to 60fps from its monotonic server-adjusted replay clock',()=>{
+test('national screen uses the exact 45ms friend-race timer and no dedicated renderer',()=>{
  const all=[],doc={createElement(tag){const e={tag,style:{},dataset:{},children:[],setAttribute(){},append(...xs){this.children.push(...xs);xs.forEach(x=>x.parent=this)},remove(){this.removed=true;this.parent?.children.splice(this.parent.children.indexOf(this),1)}};all.push(e);return e},getElementById(id){return all.find(x=>x.id===id&&!x.removed)}};
  doc.body=doc.createElement('body');
  const game=E.simulate(entries(6),race.condition,444,false,1),replay={...game,photo:null};
  let clock=0,callback=null,cleared=0,paints=0,goals=0;
- const view=createView({doc,paint(){paints++},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,monotonic:()=>clock,raf(fn){callback=fn;return 17},caf(id){a.equal(id,17);cleared++}},{race:{...race,startAt:0},replay,uid:'owner0',onGoal:()=>goals++});
- a.equal(paints,1);clock=8.33;callback(clock);a.equal(paints,1);clock=16.67;callback(clock);a.equal(paints,2);clock=33.33;callback(clock);a.equal(paints,3);
- clock=replay.durationMs;callback(clock);a.equal(goals,1);view.close();a.equal(cleared,0);
- const other=createView({doc,paint(){},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,monotonic:()=>clock,raf(fn){callback=fn;return 17},caf(id){a.equal(id,17);cleared++}},{race:{...race,startAt:clock},replay,uid:'owner0'});other.close();a.equal(cleared,1);
+ const options={doc,paint(){paints++;a.equal(doc.getElementById('track').dataset.nationalSmooth,undefined)},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,monotonic:()=>clock,setTimer(fn,ms){a.equal(ms,45);callback=fn;return 17},clearTimer(id){a.equal(id,17);cleared++}};
+ const view=createView(options,{race:{...race,startAt:0},replay,uid:'owner0',onGoal:()=>goals++});
+ a.equal(paints,1);clock=45;callback();a.equal(paints,2);clock=90;callback();a.equal(paints,3);
+ clock=replay.durationMs;callback();a.equal(goals,1);a.equal(cleared,1);view.close();a.equal(cleared,1);
+ const other=createView(options,{race:{...race,startAt:clock},replay,uid:'owner0'});other.close();a.equal(cleared,2);
 });
 test('SVG background reuses four paths, ignores camera zoom jumps, and only moves for actual travel',()=>{
  const {ground,infoDue}=require('../spark2-smooth.js');let created=0;const doc={createElementNS(){created++;return {attrs:{},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v}}}};
@@ -153,4 +154,31 @@ test('national rail timeline matches Dream race projected forward travel at all 
   a.ok(midRail/midTime>midDistance/midTime*3);
   a.equal(V.sample(game,game.durationMs).phase,'goal');
  }
+});
+
+test('the real main-game painter generates exactly the same rail and horse coordinates for the national replay',()=>{
+ const source=fs.readFileSync(require.resolve('../../index.html'),'utf8'),start=source.indexOf('function paint195('),end=source.indexOf('const coats196=',start),body=source.slice(start,end);
+ a.ok(!/nationalSmooth|strideOffset|TSNationCanvas|railTravel|cameraScale/.test(body));
+ a.ok(source.includes('createView({doc:document,paint:paint195,'));
+ a.ok(!source.includes('src="national/spark2-canvas.js'));a.ok(!source.includes('src="national/spark2-smooth.js'));
+ function render(xs,r,pace,replayMode=''){
+  const nodes={},track={dataset:replayMode?{photoReplay:replayMode}:{},querySelector(){return {} }};
+  nodes.track=track;nodes.raceGround103={};nodes.raceGap103={};nodes.raceDots103={append(g){nodes[g.id]=g}};
+  const phase=[];
+  const ctx={ $:id=>nodes[id],course195:()=>({straight:false}),cl:(v,a,b)=>Math.max(a,Math.min(b,v)),colors:Array(8).fill('#fff'),phaseText140:(...args)=>phase.push(args),document:{createElementNS(){return {style:{removeProperty(){}},setAttribute(k,v){this[k]=v}}}} };
+  vm.runInNewContext(body+';this.paint=paint195',ctx);
+  const lead=xs.reduce((a,b)=>b.pos>a.pos?b:a);
+  ctx.paint(xs,r,lead,pace);
+  return {rail:nodes.raceGround103.innerHTML,horses:xs.map(x=>nodes['raceHorse103_'+x.num].transform),gap:nodes.raceGap103.textContent};
+ }
+ for(const [n,dist] of [[6,1600],[18,2200]]){
+  const r=['同一条件',0,'条件','芝',dist,n,0,0,0,'東京'],es=entries(n).map((e,i)=>({...e,snapshot:{...e.snapshot,dist,stats:Array(6).fill(n===6?78:35+i/(n-1)*80)}}));
+  const g=E.simulate(es,{...race.condition,dist},444,false,1);
+  for(const ratio of [.025,.18,.34,.5,.68,.84,.98]){
+   const f=V.sample(g,g.durationMs*ratio),nation=g.roster.map((h,i)=>({n:h.name,num:h.num,frame:h.frame,h:{},nationalOwn:i<3,pos:f.points[i][0],lane:f.points[i][1]})),dream=nation.map(({nationalOwn,...x})=>({...x,h:{}}));
+   a.deepEqual(render(nation,r,g.pace),render(dream,r,g.pace));
+   a.deepEqual(render(nation,r,g.pace,'slow'),render(dream,r,g.pace,'slow'));
+  }
+ }
+
 });
