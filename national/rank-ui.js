@@ -3,6 +3,7 @@
  'use strict';
  const dev=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rankPreview')==='1';
  const beta=!!window.tsRankBetaConnection;
+ const spark=window.tsRankBetaConnection?.mode==='spark';
  const production=false; // Explicit release gate: do not enable until server verification and rollout approval.
  window.tsRankAvailable=()=>dev||beta||production;
  let uid=new URLSearchParams(location.search).get('rankDevUid')||'u0';
@@ -51,7 +52,7 @@
    const race=panel('レース選択'),special=s.special.filter(x=>x.class===h.class&&x.openAt<=serverNow()&&x.closeAt>serverNow()),options=[{value:'ordinary',label:'普通競走'},...special.map(x=>({value:x.id,label:x.class+'特別　'+date(x.closeAt)}))];if(!options.some(x=>x.value===mode))mode='ordinary';
    race.append(field('競走',options,mode,v=>{mode=v;render()}));const event=special.find(x=>x.id===mode),c=event?.condition||s.conditions[h.class],at=event?.closeAt||s.closeAt;
    const fitDist=Math.max(0,Math.abs(h.snapshot.dist-c.dist)-h.snapshot.adapt*100),fit=fitDist<=200?'◎':fitDist<=400?'○':fitDist<=800?'△':'×',surf=h.snapshot.surface===c.surface||h.snapshot.surface==='万能'?'◎':h.snapshot.surfaceAdapt45>=3?'○':h.snapshot.surfaceAdapt45>0?'△':'×';
-   race.append(add(el('div','nr-condition'),el('b','',c.venue+'　'+c.surface+c.dist+'m　'+c.going),el('small','','距離 '+fit+'　馬場 '+surf),el('small','','締切 '+date(at)+(event?'　登録 '+event.registrationCount+'頭':''))));
+   race.append(add(el('div','nr-condition'),el('b','',c.venue+'　'+c.surface+c.dist+'m　'+c.going),el('small','','距離 '+fit+'　馬場 '+surf),el('small','','締切 '+date(at)+(event&&Number.isFinite(event.registrationCount)?'　登録 '+event.registrationCount+'頭':''))));
    race.append(add(el('div','nr-two'),field('騎手',s.jockeys.map((x,i)=>({value:String(i),label:x})),String(jockey),v=>{jockey=+v}),field('作戦',styles.map(v=>({value:v,label:v+(v===h.snapshot.style?' ◎':'')})),style,v=>{style=v})));
    const join=btn('出走登録',()=>action(async()=>{const name=beta?window.tsRankBetaConnection.trainerName:dev?'テスト調教師 '+uid:(typeof window.name26==='function'?window.name26():'');state.active=await call('Join',{horseId,style,jockey,window:s.window,trainerName:name||'トレーナー',...(event?{specialId:event.id}:{})});updateClock(state.active.serverNow)}),'nr-primary');join.disabled=busy||at<=serverNow();race.append(join,el('small','nr-note','7〜18頭・CPUなし。6頭以下は中止。'));body.append(race);
  }
@@ -65,7 +66,7 @@
    if(r.status==='running'){
      if(!r.replay){p.append(el('p','nr-note','出走枠外となりました。次のレースに登録できます。'),btn('戻る',()=>action(async()=>{state.active=null;await refresh()}),'nr-primary'));return}
      let replay;try{replay=JSON.parse(r.replay)}catch{p.append(el('p','','リプレイを読み込めませんでした'));return}
-     const caption=el('p','nr-race-status'),canvas=el('canvas','nr-canvas');canvas.width=680;canvas.height=330;p.append(caption,canvas,el('small','nr-note','全出走者が同じサーバー計算結果を再生します。'));
+     const caption=el('p','nr-race-status'),canvas=el('canvas','nr-canvas');canvas.width=680;canvas.height=330;p.append(caption,canvas,el('small','nr-note',spark?'締切時の同じ出走馬と乱数で各端末がレースを再生します。':'全出走者が同じサーバー計算結果を再生します。'));
      const ctx=canvas.getContext('2d');if(anim)cancelAnimationFrame(anim);
      function draw(){if(!root||!canvas.isConnected)return;let elapsed=serverNow()-r.startAt,frame=Math.max(0,Math.min(replay.frames.length-1,elapsed/replay.intervalMs)),i=Math.floor(frame),next=Math.min(i+1,replay.frames.length-1),f=frame-i,points=replay.frames[i].map((xy,j)=>[xy[0]+(replay.frames[next][j][0]-xy[0])*f,xy[1]]);
        ctx.fillStyle=r.condition.surface==='芝'?'#53874d':'#b99870';ctx.fillRect(0,0,680,330);ctx.fillStyle='#e8eadb';ctx.fillRect(0,18,680,4);ctx.fillRect(0,307,680,4);
@@ -81,7 +82,7 @@
  function render(){
    if(!root)return;stopTimers();const body=root.querySelector('.nr-body');body.replaceChildren();const tabs=root.querySelectorAll('.nr-tabs button');tabs.forEach((b,i)=>b.setAttribute('aria-selected',String((i===0?'race':'ranking')===tab)));
    const msg=root.querySelector('.nr-error');msg.hidden=!error;msg.textContent=error;
-   if(tab==='ranking'){const p=panel('全国ランキング');p.append(add(el('div','nr-two'),btn('競走馬',()=>{rankType='horse';rankRows=[];render();action(fetchRanking)},rankType==='horse'?'nr-primary':'nr-outline'),btn('トレーナー',()=>{rankType='trainer';rankRows=[];render();action(fetchRanking)},rankType==='trainer'?'nr-primary':'nr-outline')));for(const x of rankRows)p.append(add(el('div','nr-entry'),el('b','',x.rank+'位　'+x.name+(x.class?'　'+x.class:'')),el('small','',fmt(x.rp??x.tp)+(x.rp!=null?' RP':' TP'))));if(!rankRows.length)p.append(el('p','nr-note',busy?'取得中…':'ランキングはまだありません'));body.append(p);return}
+   if(tab==='ranking'){const p=panel(spark?'テストランキング':'全国ランキング');p.append(add(el('div','nr-two'),btn('競走馬',()=>{rankType='horse';rankRows=[];render();action(fetchRanking)},rankType==='horse'?'nr-primary':'nr-outline'),btn('トレーナー',()=>{rankType='trainer';rankRows=[];render();action(fetchRanking)},rankType==='trainer'?'nr-primary':'nr-outline')));for(const x of rankRows)p.append(add(el('div','nr-entry'),el('b','',x.rank+'位　'+x.name+(x.class?'　'+x.class:'')),el('small','',fmt(x.rp??x.tp)+(x.rp!=null?' RP':' TP'))));if(!rankRows.length)p.append(el('p','nr-note',busy?'取得中…':'ランキングはまだありません'));body.append(p);return}
    if(!state){body.append(el('p','nr-note',busy?'接続中…':'接続を確認してください'),btn('更新',()=>action(refresh),'nr-outline'));return}
    const active=state.active,playing=active&&(['open','running'].includes(active.status)&&(active.status!=='running'||active.selected!==false));
    if(active)renderRace(body,active);if(!playing)renderHome(body);runPoll()
@@ -93,6 +94,6 @@
    const head=add(el('header','nr-head'),add(el('div',''),el('small','','THOROUGHBRED SUCCESS'),el('h1','','全国ランク戦')),btn('×',close,'nr-close'));head.querySelector('button').setAttribute('aria-label','閉じる');
    const tabs=add(el('div','nr-tabs'),btn('レース',()=>{tab='race';render();action(refresh)}),btn('ランキング',()=>{tab='ranking';render();action(fetchRanking)}));
    const msg=el('p','nr-error');msg.hidden=true;const body=el('main','nr-body');
-   root.append(head);if(beta)root.append(el('div','nr-dev','招待テスト版・正式ランキングには反映されません'));else if(dev)root.append(el('div','nr-dev','ローカル開発テスト・本番ランキングには反映されません'));root.append(tabs,msg,body);document.body.append(root);render();action(refresh);
+   root.append(head);if(spark)root.append(el('div','nr-dev','Spark無料テスト・正式ランキングには反映されません'));else if(beta)root.append(el('div','nr-dev','招待テスト版・正式ランキングには反映されません'));else if(dev)root.append(el('div','nr-dev','ローカル開発テスト・本番ランキングには反映されません'));root.append(tabs,msg,body);document.body.append(root);render();action(refresh);
  };
 })();
