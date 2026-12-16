@@ -37,7 +37,7 @@ test('only owning frame mounts a race view, unmount on browser back',()=>{
  const win={location:{href:'index.html'},history:{state:null,pushState(s){this.state=s},back(){this.state=null;events.popstate()}},addEventListener(k,f){events[k]=f}};
  const doc={getElementById:()=>null,createElement:()=>frame,body:{append(){}}};
  const host=createHost({win,doc,music(){},recover(){},sound(){},createRaceView(){calls.push('mount');return{update(){calls.push('frame')},close(){calls.push('close')}}}});
- host.open();a.equal(host.api.mount({}, {race}),false);a.equal(host.api.mount(child,{race}),true);host.api.mount(child,{race});host.api.frame(child,{});host.api.close(child);a.deepEqual(calls,['mount','frame','close']);
+ host.open();a.equal(host.api.mount({}, {race}),false);a.equal(host.api.mount(child,{race}),true);host.api.mount(child,{race});a.equal(frame.style.visibility,'hidden');host.api.frame(child,{});host.api.close(child);a.equal(frame.style.visibility,'');a.deepEqual(calls,['mount','frame','close']);
 });
 test('45ms full-resolution replay preserves 135ms race settlement and all official results',()=>{
  const window={};vm.runInNewContext(fs.readFileSync(require.resolve('../spark-engine.js'),'utf8'),{window});
@@ -62,12 +62,34 @@ test('linear interpolation also smooths lane changes and preserves exact sampled
  a.deepEqual(V.sample(replay,45).points,[[10,3]]);
  a.deepEqual(V.sample(replay,90).points,[[20,4]]);
 });
-test('main national screen runs the friend-style 45ms clock and cancels it at the goal',()=>{
+test('national screen draws up to 60fps from its monotonic server-adjusted replay clock',()=>{
  const all=[],doc={createElement(tag){const e={tag,style:{},dataset:{},children:[],setAttribute(){},append(...xs){this.children.push(...xs);xs.forEach(x=>x.parent=this)},remove(){this.removed=true;this.parent?.children.splice(this.parent.children.indexOf(this),1)}};all.push(e);return e},getElementById(id){return all.find(x=>x.id===id&&!x.removed)}};
  doc.body=doc.createElement('body');
  const game=E.simulate(entries(6),race.condition,444,false,1),replay={...game,photo:null};
- let clock=0,interval=0,callback=null,cleared=0,paints=0;
- const view=createView({doc,paint(){paints++},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,schedule(fn,ms){interval=ms;callback=fn;return 17},cancel(id){a.equal(id,17);cleared++}},{race:{...race,startAt:0},replay,uid:'owner0'});
- a.equal(interval,45);a.equal(paints,1);clock=45;callback();a.equal(paints,2);clock=90;callback();a.equal(paints,3);
- clock=replay.durationMs;callback();a.equal(cleared,1);view.close();a.equal(cleared,1);
+ let clock=0,callback=null,cleared=0,paints=0,goals=0;
+ const view=createView({doc,paint(){paints++},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,monotonic:()=>clock,raf(fn){callback=fn;return 17},caf(id){a.equal(id,17);cleared++}},{race:{...race,startAt:0},replay,uid:'owner0',onGoal:()=>goals++});
+ a.equal(paints,1);clock=8.33;callback(clock);a.equal(paints,1);clock=16.67;callback(clock);a.equal(paints,2);clock=33.33;callback(clock);a.equal(paints,3);
+ clock=replay.durationMs;callback(clock);a.equal(goals,1);view.close();a.equal(cleared,0);
+ const other=createView({doc,paint(){},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,monotonic:()=>clock,raf(fn){callback=fn;return 17},caf(id){a.equal(id,17);cleared++}},{race:{...race,startAt:clock},replay,uid:'owner0'});other.close();a.equal(cleared,1);
+});
+test('SVG background reuses four paths, ignores camera zoom jumps, and only moves for actual travel',()=>{
+ const {ground,infoDue}=require('../spark2-smooth.js');let created=0;const doc={createElementNS(){created++;return {attrs:{},getAttribute(k){return this.attrs[k]},setAttribute(k,v){this.attrs[k]=v}}}};
+ const node={ownerDocument:doc,children:[],replaceChildren(){this.children=[]},append(x){this.children.push(x)}};
+ const frame={bend:()=>0,leadX:310,leadM:900,scale:4,goalX:400,surface:'芝',replaying:false};
+ ground(node,frame);a.equal(created,4);const marks=node.children[2].attrs.d;
+ ground(node,{...frame,scale:2});a.equal(created,4);a.equal(node.children[2].attrs.d,marks);
+ ground(node,{...frame,leadM:904,scale:2});a.equal(created,4);a.notEqual(node.children[2].attrs.d,marks);
+ ground(node,{...frame,leadM:906,scale:2,goalX:300});a.equal(node.children[3].attrs.d,'M300 30v138');
+ a.equal(infoDue(node,0,''),true);a.equal(infoDue(node,16,''),false);a.equal(infoDue(node,45,''),true);a.equal(infoDue(node,46,'slow'),true);
+});
+test('existing main trainer name is preferred, legacy nickname remains a fallback, and only first entry needs input',async()=>{
+ const s=fs.readFileSync(require.resolve('../spark2-client.js'),'utf8'),values={'ts-trainer-name26':'本編名','ts-rank-spark-name':'旧全国名'},elements=new Map(),store={getItem:k=>values[k]||null,setItem:(k,v)=>values[k]=v};let opens=0,reads=0;
+ const stub={window:{TSSparkCore:{},TSSparkEngine:E,tsRankOpen(){opens++}},document:{getElementById(id){if(!elements.has(id))elements.set(id,{});return elements.get(id)}},localStorage:store};
+ vm.runInNewContext(s.replace("$('retry').onclick=start;start();","$('retry').onclick=start;Object.assign(window,{resolveName,openWithName,validName});"),stub);
+ const get=async()=>{reads++;return '登録プロフィール'};
+ a.equal(await stub.window.resolveName(store,get),'本編名');a.equal(reads,0);
+ delete values['ts-trainer-name26'];a.equal(await stub.window.resolveName(store,get),'登録プロフィール');a.equal(reads,1);
+ a.equal(await stub.window.resolveName(store,async()=>{throw Error('connection')}),'旧全国名');
+ delete values['ts-rank-spark-name'];a.equal(await stub.window.resolveName(store,async()=>null),'');
+ a.equal(stub.window.validName('a'),'');stub.window.openWithName('初回名',true);stub.window.openWithName('初回名',true);a.equal(opens,1);a.equal(values['ts-trainer-name26'],'初回名');a.equal(values['ts-rank-spark-name'],'初回名');
 });
