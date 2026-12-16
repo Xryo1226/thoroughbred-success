@@ -39,3 +39,35 @@ test('only owning frame mounts a race view, unmount on browser back',()=>{
  const host=createHost({win,doc,music(){},recover(){},sound(){},createRaceView(){calls.push('mount');return{update(){calls.push('frame')},close(){calls.push('close')}}}});
  host.open();a.equal(host.api.mount({}, {race}),false);a.equal(host.api.mount(child,{race}),true);host.api.mount(child,{race});host.api.frame(child,{});host.api.close(child);a.deepEqual(calls,['mount','frame','close']);
 });
+test('45ms full-resolution replay preserves 135ms race settlement and all official results',()=>{
+ const window={};vm.runInNewContext(fs.readFileSync(require.resolve('../spark-engine.js'),'utf8'),{window});
+ for(const n of [6,8,10,12,15,18]){
+  for(const [condition,special] of [[race.condition,false],[{venue:'園田',surface:'ダート',dist:1870,going:'重'},true]]){
+   const es=entries(n,15),seed=1000+n;
+   const old=E.simulate(es,condition,seed,special),full=E.simulate(es,condition,seed,special,1);
+   a.equal(old.intervalMs,135);a.equal(full.intervalMs,45);a.equal(full.durationMs,old.durationMs);a.equal(full.frames.length,1+full.durationMs/45);
+   a.equal(full.frames.length,3*(old.frames.length-1)+1);
+   a.deepEqual(full.order,old.order);a.deepEqual(full.roster,old.roster);a.equal(full.pace,old.pace);
+   // Every formerly sampled point is still on the exact same trajectory.
+   old.frames.forEach((points,i)=>points.forEach(([pos,lane],j)=>{
+     const [p,l]=full.frames[i*3][j];a.equal(Math.round(Math.min(104,p)*100)/100,pos);a.equal(l,lane)
+   }));
+   a.equal(JSON.stringify(window.TSSparkEngine.simulate(es,condition,seed,special,1)),JSON.stringify(full));
+  }
+ }
+});
+test('linear interpolation also smooths lane changes and preserves exact sampled positions',()=>{
+ const replay={durationMs:90,intervalMs:45,frames:[[[0,1]],[[10,3]],[[20,4]]],photo:null};
+ a.deepEqual(V.sample(replay,22.5).points,[[5,2]]);
+ a.deepEqual(V.sample(replay,45).points,[[10,3]]);
+ a.deepEqual(V.sample(replay,90).points,[[20,4]]);
+});
+test('main national screen runs the friend-style 45ms clock and cancels it at the goal',()=>{
+ const all=[],doc={createElement(tag){const e={tag,style:{},dataset:{},children:[],setAttribute(){},append(...xs){this.children.push(...xs);xs.forEach(x=>x.parent=this)},remove(){this.removed=true;this.parent?.children.splice(this.parent.children.indexOf(this),1)}};all.push(e);return e},getElementById(id){return all.find(x=>x.id===id&&!x.removed)}};
+ doc.body=doc.createElement('body');
+ const game=E.simulate(entries(6),race.condition,444,false,1),replay={...game,photo:null};
+ let clock=0,interval=0,callback=null,cleared=0,paints=0;
+ const view=createView({doc,paint(){paints++},phaseText(){},cinemaLabel(){},cinemaAudio(){},sound(){},music(){},recover(){},sample:V.sample,now:()=>clock,schedule(fn,ms){interval=ms;callback=fn;return 17},cancel(id){a.equal(id,17);cleared++}},{race:{...race,startAt:0},replay,uid:'owner0'});
+ a.equal(interval,45);a.equal(paints,1);clock=45;callback();a.equal(paints,2);clock=90;callback();a.equal(paints,3);
+ clock=replay.durationMs;callback();a.equal(cleared,1);view.close();a.equal(cleared,1);
+});
