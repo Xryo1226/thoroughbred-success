@@ -1,7 +1,22 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id),S=window.TSSparkCore,E=window.TSSparkEngine,
  cfg={apiKey:'AIzaSyDxC0AeZy-Xr6Bt5EACOXyKCt3FVn5mDXg',authDomain:'thoroughbred-success.firebaseapp.com',projectId:'thoroughbred-success',appId:'1:134056285048:web:cdc0f90116e27a99262e8d',databaseURL:'https://thoroughbred-success-default-rtdb.asia-southeast1.firebasedatabase.app/'};
-let uid='',trainerName='',service=null,connected=false,offset=0,offsetReady=false,initPromise=null;
+let uid='',trainerName='',service=null,connected=false,offset=0,offsetReady=false,initPromise=null,opened=false;
+const MAIN_NAME='ts-trainer-name26',TEST_NAME='ts-rank-spark-name';
+function validName(v,min=2){return typeof v==='string'&&v.trim().length>=min&&v.trim().length<=12&&!/[\x00-\x1f\x7f]/.test(v)?v.trim():''}
+function readName(storage,key){try{return storage.getItem(key)||''}catch{return ''}}
+async function resolveName(storage,fetchProfile){
+ const local=validName(readName(storage,MAIN_NAME));if(local)return local;
+ // The existing account profile precedes a stale, separate test nickname.
+ try{const saved=validName(await fetchProfile());if(saved)return saved}catch{}
+ return validName(readName(storage,TEST_NAME),1);
+}
+function openWithName(n,manual=false){
+ if(opened)return;trainerName=n;$('name').value=n;
+ try{localStorage.setItem(TEST_NAME,n);if(manual&&!validName(readName(localStorage,MAIN_NAME))){localStorage.setItem(MAIN_NAME,n);localStorage.setItem('ts-registration-confirmed28','1')}}catch{}
+ const open=()=>{if(opened)return;window.tsRankOpen();opened=true};
+ if(typeof window.tsRankOpen==='function')open();else document.addEventListener('DOMContentLoaded',open,{once:true});
+}
 function message(t,e=false){$('status').textContent=t;$('status').classList.toggle('err',e)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(Number(v)||0)));
 const combos=h=>Object.fromEntries(Object.entries(h?.combos||h?.peakSnapshot?.combos||{}).filter(([k,v])=>/^(?:[0-9]|[1-3][0-9])$/.test(k)&&Number.isFinite(Number(v))).map(([k,v])=>[k,clamp(v,0,100)]));
@@ -31,11 +46,12 @@ async function setup(){
  // Read the dedicated test lock to ensure rules are live before making the button available.
  await transport.get(S.PREFIX+'/active/'+uid);
  service=window.TSSparkService.service({uid,db:transport,clock:now,storage,source,trainerName:()=>trainerName});
- try{$('name').value=localStorage.getItem('ts-rank-spark-name')||'';if(!$('name').value){const snap=await c.get(ref('profiles26/'+uid+'/name'));if(typeof snap.val()==='string')$('name').value=snap.val()}}catch{}
- trainerName=$('name').value.trim()||'トレーナー';$('horses').textContent=source().length+'頭を選択できます（テスト馬6頭を含む）。';
- message('全国テスト用Firebaseに接続しました');$('go').disabled=false;$('retry').hidden=true;
+ const n=await resolveName(localStorage,async()=>(await c.get(ref('profiles26/'+uid+'/name'))).val());
+ trainerName=n||'トレーナー';$('horses').textContent=source().length+'頭を選択できます（テスト馬6頭を含む）。';
+ message('全国テスト用Firebaseに接続しました');$('retry').hidden=true;
+ if(n){$('nameForm').hidden=true;openWithName(n)}else{$('setupCard').hidden=false;$('nameForm').hidden=false;$('go').disabled=false}
 }
 window.tsRankBetaConnection={mode:'spark',get uid(){return uid},get trainerName(){return trainerName},call:(op,d)=>{if(!service)throw Error('Firebase接続を確認してください');return service.call(op,d)}};
-function start(){if(initPromise)return;message('Firebase接続を確認中…');$('go').disabled=true;$('retry').hidden=true;initPromise=setup().catch(e=>{message(/permission|denied/i.test(String(e?.message||e))?'新しい全国戦用ルールが未設定です。運営者がFirebaseルールを追加してください。':String(e?.message||'接続できません'),true);$('retry').hidden=false}).finally(()=>initPromise=null)}
-$('go').onclick=()=>{const n=$('name').value.trim();if(!n){message('トレーナー名を入力してください',true);return}trainerName=n;try{localStorage.setItem('ts-rank-spark-name',n)}catch{}window.tsRankOpen()};$('retry').onclick=start;start();
+function start(){if(initPromise)return;message('Firebase接続を確認中…');$('setupCard').hidden=true;$('nameForm').hidden=true;$('go').disabled=true;$('retry').hidden=true;initPromise=setup().catch(e=>{message(/permission|denied/i.test(String(e?.message||e))?'新しい全国戦用ルールが未設定です。運営者がFirebaseルールを追加してください。':String(e?.message||'接続できません'),true);$('setupCard').hidden=false;$('retry').hidden=false}).finally(()=>initPromise=null)}
+$('go').onclick=()=>{const n=validName($('name').value);if(!n){message('トレーナー名を2〜12文字で入力してください',true);return}openWithName(n,true)};$('retry').onclick=start;start();
 })();
