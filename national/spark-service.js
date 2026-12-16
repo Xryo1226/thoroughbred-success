@@ -11,7 +11,17 @@ function service({uid,db,clock=Date.now,storage,source,trainerName}){
  function horses(){const d=current();return source().map(h=>({...h,...(d.ratings[h.id]||{class:h.class||'C3',cp:50,rp:1000,runs:0,wins:0,specialWins:0})})).filter(h=>{try{R.validateHorse({...h,ownerUid:uid,provenance:'server-v1',eligible:true,retired:true,revision:0},uid);return true}catch{return false}})}
  const name=()=>R.cleanName(typeof trainerName==='function'?trainerName():trainerName);
  const ownEntry=(r)=>S.path(r)+'/'+uid;
- async function release(r){await db.transaction(lockPath,x=>x?.id===r.id?null:undefined)}
+ async function release(r){
+  // A cold RTDB transaction can first receive null even when a lock exists.
+  // Returning undefined in that case aborts without checking the server.
+  for(let attempt=0;attempt<3;attempt++){
+   let error;
+   try{await db.transaction(lockPath,x=>x==null||x.id===r.id?null:undefined)}catch(err){error=err}
+   const after=await db.get(lockPath);
+   if(!after||after.id!==r.id)return;
+   if(attempt===2){if(error)throw error;throw Error('参加ロックを解除できませんでした。もう一度お試しください')}
+  }
+ }
  async function publish(d){
   if(!d.pending)return;
   const p=d.pending,t=d.trainer,h=d.ratings[p.horseId];
@@ -36,7 +46,7 @@ function service({uid,db,clock=Date.now,storage,source,trainerName}){
  }
  async function race(id){
   const r=S.parse(id);assert(r,'レースIDが不正です');const now=clock(),d=current();
-  if(d.last?.id===id&&d.settled.includes(id))return {...d.last,serverNow:now};
+  if(d.last?.id===id&&d.settled.includes(id)){await release(r).catch(()=>{});return {...d.last,serverNow:now}}
   let all=S.entries(await db.get(S.path(r)),r);
   assert(all.some(e=>e.uid===uid),'このレースへの登録がありません');
   if(now<r.end+S.READ_GRACE)return S.openView(r,all,uid,now);
@@ -61,11 +71,23 @@ function service({uid,db,clock=Date.now,storage,source,trainerName}){
   assert(r&&r.class===h.class&&r.end===S.endOf(now,r.kind)&&r.end-now>200,'締切が更新されました。再読み込みしてください');
   const e=R.createEntry(uid,h.id,{...h,ownerUid:uid,provenance:'server-v1',eligible:true,retired:true,revision:0},choice,now);
   const lock={id:r.id,kind:r.kind,class:r.class,end:r.end,releaseAt:r.end+120000,horseId:h.id};
-  const claimed=await db.transaction(lockPath,x=>!x||x.releaseAt<=clock()?lock:undefined);
-  if(!claimed){const old=await db.get(lockPath);
-   if(old?.id===r.id&&old.horseId===h.id&&await db.get(ownEntry(r)))return race(r.id);
-   throw Error('すでに別のレースに登録しています');
+  let claimed=false;
+  for(let attempt=0;attempt<3&&!claimed;attempt++){
+   claimed=await db.transaction(lockPath,x=>!x||x.releaseAt<=clock()?lock:undefined);
+   if(claimed)break;
+   const old=await db.get(lockPath);
+   if(!old)continue;
+   const previous=S.parse(old.id);
+   if(!previous)break;
+   const entry=await db.get(ownEntry(previous));
+   if(entry&&!current().settled.includes(previous.id)){
+    if(old.id===r.id&&old.horseId===h.id)return race(r.id);
+    throw Error('すでに別のレースに登録しています');
+   }
+   // Recover a canceled/settled entry without removing another race's lock.
+   await release(previous);
   }
+  if(!claimed)throw Error('参加ロックを取得できませんでした。もう一度お試しください');
   try{await db.set(ownEntry(r),{horseId:h.id,class:r.class,end:r.end,cp:e.cp,rp:e.rp,style:e.style,jockey:e.jockey,trainerName:name(),snapshot:JSON.stringify(e.snapshot),joinedAt:db.timestamp()})}
   catch(err){await release(r).catch(()=>{});throw err}
   return race(r.id);
