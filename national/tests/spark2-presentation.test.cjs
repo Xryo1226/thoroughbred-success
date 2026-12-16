@@ -100,7 +100,7 @@ test('national canvas keeps the exact main geometry and caches numbered horse sp
  const track={ownerDocument:doc,dataset:{},replaceChildren(...children){created++;this.children=children}};
  const xs=Array.from({length:18},(_,i)=>({num:i+1,frame:i%8+1,pos:70-i*.2,lane:i%5,h:{},nationalOwn:i<3}));
  const p={xs,leadM:1120,leadX:310,scale:4,goalX:400,bend:x=>0,surface:'芝',replaying:false,dist:1600,colors:['#fff','#222','#c43d3d','#3169bc','#e2c539','#388b50','#e58a32','#df92b0'],spread:54.4,hasOwn:true,label:'C3'};
- a.equal(renderer.paint(track,p),true);a.equal(track.dataset.nationalRenderer,'canvas');a.equal(canvases,19);a.equal(created,1);a.equal(draws.length,18);a.equal(draws[0].x,298);a.equal(draws[0].y,140);
+ a.equal(renderer.paint(track,p),true);a.equal(track.dataset.nationalRenderer,'canvas');a.equal(canvases,19);a.equal(created,1);a.equal(draws.length,18);a.equal(draws[0].x,298);a.equal(draws[0].y,140+require('../spark2-smooth.js').strideOffset(xs[0],1600));
  const sprites=draws.map(x=>x.sprite);draws=[];
  a.equal(renderer.paint(track,{...p,leadM:1122,leadX:310}),true);a.equal(canvases,19);a.equal(created,1);a.deepEqual(draws.map(x=>x.sprite),sprites);a.equal(draws[0].x,290);a.equal(track.children[0],main);
  renderer.release(track);a.equal(track.children.length,0);a.equal(track.dataset.nationalRenderer,undefined);
@@ -108,4 +108,30 @@ test('national canvas keeps the exact main geometry and caches numbered horse sp
 test('local diagnostics record actual update intervals and separate CPU draw cost',()=>{
  const {metrics}=require('../spark2-canvas.js'),m=metrics();m.record(0,3);m.record(16,4);m.record(32,5);m.record(92,7);m.pause();
  const p=m.snapshot('canvas');a.equal(p.frames,4);a.equal(p.fps,33);a.equal(p.slowFrames,1);a.equal(p.maxGapMs,60);a.equal(p.avgPaintMs,4.8);a.equal(p.maxPaintMs,7);a.equal(p.renderer,'canvas');
+});
+
+test('rail motion stays visible even in a wide, steady pack and avoids identical repeating frames',()=>{
+ const {railMarks,strideOffset,cameraScale}=require('../spark2-smooth.js');
+ let base={leadM:1000,leadX:310,replaying:false,scale:1};
+ a.deepEqual(railMarks(base),railMarks({...base,scale:8}));
+ // One ordinary post interval: length pattern still changes (no exact visual strobe).
+ const shifted=railMarks({...base,leadM:1016});
+ a.deepEqual(shifted.map(x=>x.x),railMarks(base).map(x=>x.x));a.notDeepEqual(shifted,railMarks(base));
+ const wrapBefore=railMarks({...base,leadM:1007.999}),wrapAfter=railMarks({...base,leadM:1008.001});
+ a.equal(wrapBefore[0].major,wrapAfter[1].major);a.ok(Math.abs(wrapBefore[0].x-wrapAfter[1].x)<.01);
+ const moved=railMarks({...base,leadM:1001.5});a.notEqual(moved[0].x,railMarks(base)[0].x);
+ const z={};const before=cameraScale(z,120,0),after=cameraScale(z,125,16);a.equal(after,before);a.ok(125*after<=260);
+ const wide=cameraScale(z,300,32);a.ok(300*wide<=260);
+ const h={num:1,pos:50};a.notEqual(strideOffset(h,1600),strideOffset({...h,pos:50.1},1600));a.ok(Math.abs(strideOffset(h,1600))<=1.15);
+ // Photo replay's camera tracks a fixed goal line: background remains anchored.
+ const photo={leadM:1600,leadX:196,replaying:true,scale:5};
+ a.deepEqual(railMarks(photo),railMarks({...photo,leadM:1602,leadX:206}));
+});
+
+test('local diagnostics distinguish actual replay stoppage from steady pack formation',()=>{
+ const m=require('../spark2-canvas.js').metrics();
+ m.record(0,2,29);m.record(16,2,29.1);m.record(32,2,29.1);m.record(48,2,29.1);m.record(64,2,29.2);
+ a.equal(m.snapshot('canvas').maxReplayStallMs,32);
+ m.pause();m.record(1000,2,29.2);m.record(1016,2,29.3);
+ a.equal(m.snapshot('canvas').maxReplayStallMs,32);
 });
