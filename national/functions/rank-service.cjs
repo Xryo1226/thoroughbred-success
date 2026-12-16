@@ -4,7 +4,7 @@ const core=require('./rank-core.cjs');
 const engine=require('./race-engine.cjs');
 const {assert,CLASSES,id}=core;
 const PREFIX='tsRankV1';
-function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUInt32LE(0),simulate=engine.simulate}={}){
+function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUInt32LE(0),simulate=engine.simulate,verifyHorse=()=>{throw Error('サーバー育成証明の設定がありません')}}={}){
  const coll=n=>db.collection(PREFIX+n);
  const config=coll('Config').doc('main'), horses=coll('Horses'), trainers=coll('Trainers'),races=coll('Races'),locks=coll('Locks'),queues=coll('Queues');
  const data=s=>s.exists?s.data():null;
@@ -23,7 +23,7 @@ function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUIn
  async function join(uid,choice){
    await checkEnabled();assert(id(uid)&&id(choice?.horseId),'参加情報が不正です');const horseRef=horses.doc(choice.horseId),newRef=races.doc(),trainerName=core.cleanName(choice.trainerName);
    const joined=await db.runTransaction(async tx=>{
-     const now=clock();const h=data(await tx.get(horseRef)),entry={...core.createEntry(uid,choice.horseId,h,choice,now),trainerName};
+     const now=clock();const h=data(await tx.get(horseRef));verifyHorse(h,choice.horseId,uid);const entry={...core.createEntry(uid,choice.horseId,h,choice,now),trainerName};
      const l=await readLock(tx,uid);assert(!l.active,'すでに別のレースに登録しています');
      const old=nextLock(l.l,l.r,uid);
      if(choice.specialId!=null){
@@ -72,7 +72,7 @@ function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUIn
      // Re-validate authoritative state/ownership at cutoff, not the client payload.
      const checked=await Promise.all(entries.map(async e=>{
        const [hs,ls]=await Promise.all([tx.get(horses.doc(e.horseId)),tx.get(locks.doc(e.uid))]);const h=data(hs);
-       try{assert(data(ls)?.activeRaceId===r.id&&h.class===r.class&&h.revision===e.revision&&h.rp===e.rp&&h.cp===e.cp,'登録後にデータが変わりました');const fresh=core.createEntry(e.uid,e.horseId,h,e,e.registeredAt);return {...fresh,trainerName:e.trainerName}}catch{return null}
+       try{assert(data(ls)?.activeRaceId===r.id&&h.class===r.class&&h.revision===e.revision&&h.rp===e.rp&&h.cp===e.cp,'登録後にデータが変わりました');verifyHorse(h,e.horseId,e.uid);const fresh=core.createEntry(e.uid,e.horseId,h,e,e.registeredAt);return {...fresh,trainerName:e.trainerName}}catch{return null}
      }));
      // Normally all entrants are valid because their account is reserved. A bad/missing entry cannot be replaced with a CPU.
      entries=checked.filter(Boolean);
@@ -89,7 +89,7 @@ function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUIn
      const rows=await Promise.all(r.entries.map(async e=>{
        const hr=horses.doc(e.horseId),tr=trainers.doc(e.uid),lr=locks.doc(e.uid);
        const [hs,ts,ls]=await Promise.all([tx.get(hr),tx.get(tr),tx.get(lr)]);const h=data(hs),t=data(ts)||{},l=data(ls);
-       core.validateHorse(h,e.uid);assert(h.class===r.class&&h.cp===e.cp&&h.rp===e.rp&&h.revision===e.revision&&l?.activeRaceId===r.id,'確定時の競走馬データが一致しません');
+       verifyHorse(h,e.horseId,e.uid);core.validateHorse(h,e.uid);assert(h.class===r.class&&h.cp===e.cp&&h.rp===e.rp&&h.revision===e.revision&&l?.activeRaceId===r.id,'確定時の競走馬データが一致しません');
        return {e,h,t,hr,tr,lr,l};
      }));
      const computed=core.results(r.entries,r.results.map(({uid,horseId,num,place,name,time})=>({uid,horseId,num,place,name,time})),r.kind==='special');
@@ -125,14 +125,14 @@ function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUIn
    }
    if(!active&&lastRaceId){try{active=await getRace(uid,lastRaceId)}catch{}}
    const [hs,ts,sp]=await Promise.all([horses.where('ownerUid','==',uid).limit(200).get(),trainers.doc(uid).get(),races.where('kind','==','special').where('closeAt','>',now).orderBy('closeAt','asc').limit(30).get()]);
-   const own=hs.docs.flatMap(s=>{const h=s.data();try{return [{id:s.id,snapshot:core.validateHorse(h,uid),class:h.class,cp:h.cp,rp:h.rp,runs:h.runs||0,wins:h.wins||0,specialWins:h.specialWins||0}]}catch{return []}});
+   const own=hs.docs.flatMap(s=>{const h=s.data();try{verifyHorse(h,s.id,uid);return [{id:s.id,snapshot:core.validateHorse(h,uid),class:h.class,cp:h.cp,rp:h.rp,runs:h.runs||0,wins:h.wins||0,specialWins:h.specialWins||0}]}catch{return []}});
    const special=sp.docs.map(s=>s.data()).filter(r=>r.status==='open').map(r=>({id:r.id,class:r.class,condition:r.condition,openAt:r.openAt,closeAt:r.closeAt,registrationCount:r.registrationCount}));
    return {serverNow:now,window,closeAt:(window+1)*core.ROUND_MS,horses:own,trainer:data(ts)||{tp:0,runs:0,wins:0},active,special,conditions:Object.fromEntries(CLASSES.map(c=>[c,core.conditionsFor(c,window)])),jockeys:engine.jockeyNames};
  }
  async function leaderboard(type){
    await checkEnabled();assert(['horse','trainer'].includes(type),'ランキング種別が不正です');
    const q=type==='horse'?horses.where('eligible','==',true).where('provenance','==','server-v1').orderBy('rp','desc'):trainers.orderBy('tp','desc');
-   const s=await q.limit(50).get();return s.docs.map((doc,i)=>{const h=doc.data();return type==='horse'?{rank:i+1,id:doc.id,name:h.snapshot.name,class:h.class,rp:h.rp,runs:h.runs||0,wins:h.wins||0}:{rank:i+1,name:h.name,tp:h.tp,runs:h.runs,wins:h.wins}});
+   const s=await q.limit(50).get(),rows=[];for(const doc of s.docs){const h=doc.data();if(type==='horse'){try{verifyHorse(h,doc.id,h.ownerUid)}catch{continue}}rows.push(type==='horse'?{rank:rows.length+1,id:doc.id,name:h.snapshot.name,class:h.class,rp:h.rp,runs:h.runs||0,wins:h.wins||0}:{rank:rows.length+1,name:h.name,tp:h.tp,runs:h.runs,wins:h.wins})}return rows;
  }
  async function tick(){
    if((await config.get()).data()?.enabled!==true)return;
