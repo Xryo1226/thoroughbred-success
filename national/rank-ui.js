@@ -2,8 +2,9 @@
 (() => {
  'use strict';
  const dev=['localhost','127.0.0.1','[::1]'].includes(location.hostname)&&new URLSearchParams(location.search).get('rankPreview')==='1';
+ const beta=!!window.tsRankBetaConnection;
  const production=false; // Explicit release gate: do not enable until server verification and rollout approval.
- window.tsRankAvailable=()=>dev||production;
+ window.tsRankAvailable=()=>dev||beta||production;
  let uid=new URLSearchParams(location.search).get('rankDevUid')||'u0';
  const styles=['逃げ','先行','差し','追込'];
  const classColors={C3:'#427d58',C2:'#427d58',C1:'#427d58',B2:'#346c9c',B1:'#346c9c',A2:'#ad5148',A1:'#ad5148'};
@@ -19,6 +20,7 @@
  function updateClock(t){if(Number.isFinite(t))clockOffset=t-Date.now()}
  const serverNow=()=>Date.now()+clockOffset;
  async function call(name,args={}){
+   if(beta){const out=await window.tsRankBetaConnection.call(name,args);uid=window.tsRankBetaConnection.uid;return out}
    if(dev){const r=await fetch('/__tsrank_dev/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid,data:args})});const json=await r.json();if(!r.ok)throw Error(json.error||'通信エラー');return json}
    if(!production)throw Error('現在は公開していません');
    if(!client){await window.frConnect25();if(typeof frUid25!=='undefined')uid=frUid25;const base='https://www.gstatic.com/firebasejs/13.5.0/';const [a,f]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-functions.js')]);const app=a.getApp('friend25'),functions=f.getFunctions(app,'asia-northeast1');client=(n,d)=>f.httpsCallable(functions,n)(d).then(v=>v.data)}
@@ -32,10 +34,10 @@
  async function fetchRanking(){const token=session,type=rankType;const rows=await call('Leaderboard',{type});if(token===session&&rankType===type&&root){rankRows=rows;render()}}
  function runPoll(){
    clearTimeout(poll);if(!root||tab!=='race'||busy)return;
-   const r=state?.active;let delay=6000;
-   if(r?.status==='open')delay=2500;
+   const r=state?.active;let delay=beta?Math.max(5000,Math.min(30000,(state?.closeAt||serverNow()+30000)-serverNow()+500)):6000;
+   if(r?.status==='open')delay=beta?4500:2500;
    else if(r?.status==='running')delay=Math.max(1000,r.finishAt-serverNow()+350);
-   poll=setTimeout(async()=>{if(!root||tab!=='race')return;const token=session;try{if(r&&['open','running'].includes(r.status)){let fresh=await call('Race',{raceId:r.id});if(token!==session||!root)return;state.active=fresh;updateClock(fresh.serverNow);if(['finished','cancelled'].includes(fresh.status))await refresh();else render()}else await refresh()}catch(e){if(token===session){showError(e);runPoll()}}},delay)
+   poll=setTimeout(async()=>{if(!root||tab!=='race')return;if(beta&&document.hidden){runPoll();return}const token=session;try{if(r&&['open','running'].includes(r.status)){let fresh=await call('Race',{raceId:r.id});if(token!==session||!root)return;state.active=fresh;updateClock(fresh.serverNow);if(['finished','cancelled'].includes(fresh.status))await refresh();else render()}else await refresh()}catch(e){if(token===session){showError(e);runPoll()}}},delay)
  }
  function field(label,options,selected,onChange){let l=el('label','nr-label',label),s=el('select');for(const o of options){let op=el('option','',o.label);op.value=o.value;s.append(op)}s.value=selected;s.onchange=()=>onChange(s.value);l.append(s);return l}
  function renderHome(body){
@@ -51,7 +53,7 @@
    const fitDist=Math.max(0,Math.abs(h.snapshot.dist-c.dist)-h.snapshot.adapt*100),fit=fitDist<=200?'◎':fitDist<=400?'○':fitDist<=800?'△':'×',surf=h.snapshot.surface===c.surface||h.snapshot.surface==='万能'?'◎':h.snapshot.surfaceAdapt45>=3?'○':h.snapshot.surfaceAdapt45>0?'△':'×';
    race.append(add(el('div','nr-condition'),el('b','',c.venue+'　'+c.surface+c.dist+'m　'+c.going),el('small','','距離 '+fit+'　馬場 '+surf),el('small','','締切 '+date(at)+(event?'　登録 '+event.registrationCount+'頭':''))));
    race.append(add(el('div','nr-two'),field('騎手',s.jockeys.map((x,i)=>({value:String(i),label:x})),String(jockey),v=>{jockey=+v}),field('作戦',styles.map(v=>({value:v,label:v+(v===h.snapshot.style?' ◎':'')})),style,v=>{style=v})));
-   const join=btn('出走登録',()=>action(async()=>{const name=dev?'テスト調教師 '+uid:(typeof window.name26==='function'?window.name26():'');state.active=await call('Join',{horseId,style,jockey,window:s.window,trainerName:name||'トレーナー',...(event?{specialId:event.id}:{})});updateClock(state.active.serverNow)}),'nr-primary');join.disabled=busy||at<=serverNow();race.append(join,el('small','nr-note','7〜18頭・CPUなし。6頭以下は中止。'));body.append(race);
+   const join=btn('出走登録',()=>action(async()=>{const name=beta?window.tsRankBetaConnection.trainerName:dev?'テスト調教師 '+uid:(typeof window.name26==='function'?window.name26():'');state.active=await call('Join',{horseId,style,jockey,window:s.window,trainerName:name||'トレーナー',...(event?{specialId:event.id}:{})});updateClock(state.active.serverNow)}),'nr-primary');join.disabled=busy||at<=serverNow();race.append(join,el('small','nr-note','7〜18頭・CPUなし。6頭以下は中止。'));body.append(race);
  }
  function renderRace(body,r){
    let p=panel(r.class+(r.kind==='special'?'特別':'普通競走'));p.append(add(el('div','nr-condition'),el('b','',r.condition.venue+' '+r.condition.surface+r.condition.dist+'m '+r.condition.going),el('small','',r.status==='open'?'締切 '+date(r.closeAt):r.status==='running'?'発走 '+date(r.startAt):'結果確定')));body.append(p);
@@ -91,6 +93,6 @@
    const head=add(el('header','nr-head'),add(el('div',''),el('small','','THOROUGHBRED SUCCESS'),el('h1','','全国ランク戦')),btn('×',close,'nr-close'));head.querySelector('button').setAttribute('aria-label','閉じる');
    const tabs=add(el('div','nr-tabs'),btn('レース',()=>{tab='race';render();action(refresh)}),btn('ランキング',()=>{tab='ranking';render();action(fetchRanking)}));
    const msg=el('p','nr-error');msg.hidden=true;const body=el('main','nr-body');
-   root.append(head);if(dev)root.append(el('div','nr-dev','ローカル開発テスト・本番ランキングには反映されません'));root.append(tabs,msg,body);document.body.append(root);render();action(refresh);
+   root.append(head);if(beta)root.append(el('div','nr-dev','招待テスト版・正式ランキングには反映されません'));else if(dev)root.append(el('div','nr-dev','ローカル開発テスト・本番ランキングには反映されません'));root.append(tabs,msg,body);document.body.append(root);render();action(refresh);
  };
 })();
