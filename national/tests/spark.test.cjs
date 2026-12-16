@@ -1,17 +1,24 @@
 'use strict';
 const a=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const S=require('../spark-core.js'),R=require('../functions/rank-core.cjs'),{service}=require('../spark-service.js');
-function setup(n){
+function setup(n,{coldTransactions=false,abortFirstRelease=false}={}){
  let now=Date.UTC(2026,11,16,5,20,1),serial=Promise.resolve(),ticks=0;const tree={};
  const read=p=>{let v=tree;for(const k of p.split('/'))v=v?.[k];return v==null?null:structuredClone(v)};
  function write(p,v){let o=tree,keys=p.split('/');for(const k of keys.slice(0,-1))o=o[k]??={};if(v===null)delete o[keys.at(-1)];else o[keys.at(-1)]=structuredClone(v)}
- const tx=(p,fn)=>{let run=serial.then(()=>{const next=fn(read(p));if(next===undefined)return false;write(p,next);return true});serial=run.catch(()=>{});return run};
+ let abortRelease=abortFirstRelease;
+ const tx=(p,fn)=>{let run=serial.then(()=>{
+  const old=read(p);
+  if(coldTransactions&&p.includes('/active/')&&old&&fn(null)===undefined)return false;
+  const next=fn(old);if(next===undefined)return false;
+  if(abortRelease&&old&&next===null&&p.includes('/active/')){abortRelease=false;return false}
+  write(p,next);return true
+ });serial=run.catch(()=>{});return run};
  const transport={check(){},get:async p=>read(p),set:async(p,v)=>write(p,v),remove:async p=>write(p,null),transaction:tx,timestamp:()=>now+ticks++,top:async(p,k,n)=>Object.fromEntries(Object.entries(read(p)||{}).sort(([,x],[,y])=>y[k]-x[k]).slice(0,n))};
  const saves=Array.from({length:n},()=>null),source=i=>['C3','C2'].map(cls=>({id:'test'+cls,class:cls,snapshot:{name:'テスト'+i+cls,stats:Array(6).fill(60+i%30),dist:1600,surface:'芝',surfaceAdapt45:0,style:'先行',adapt:0,mastery:0,skills:[],combos:{}}}));
  const make=i=>service({uid:'u'+i,db:transport,clock:()=>now,source:()=>source(i),storage:{get:()=>structuredClone(saves[i]),set:v=>saves[i]=structuredClone(v)},trainerName:()=>name(i)});
  const name=i=>'調教師'+i,clients=Array.from({length:n},(_,i)=>make(i)),call=(i,op,d={})=>clients[i].call(op,d);
  const join=(i,cls='C3',extra={})=>call(i,'Join',{horseId:'test'+cls,style:'先行',jockey:0,window:R.slot(now),...extra});
- return {read,call,join,make,saves,now:()=>now,setNow:v=>now=v};
+ return {read,write,call,join,make,saves,now:()=>now,setNow:v=>now=v};
 }
 test('Spark 18 distinct real participants, no host, same replay on every client, 19th separate and canceled',async()=>{
  const x=setup(19),wait=await Promise.all(Array.from({length:19},(_,i)=>x.join(i)));a.equal(new Set(wait.map(v=>v.id)).size,1);const id=wait[0].id,end=wait[0].closeAt;
@@ -42,4 +49,19 @@ test('browser bundled race engine is byte-identical to Node engine for the same 
  const end=S.endOf(Date.UTC(2026,11,16,5,30)),r=S.parse(S.raceId('ordinary','C3',end)),raw={};
  for(let i=0;i<12;i++)raw['u'+i]={horseId:'h'+i,class:'C3',end,cp:50,rp:1000,style:'先行',jockey:i,trainerName:'調教師'+i,joinedAt:end-5000+i,snapshot:JSON.stringify({name:'馬'+i,stats:Array(6).fill(70),dist:1600,surface:'芝',surfaceAdapt45:0,style:'先行',adapt:0,mastery:0,skills:[],combos:{}})};
  const n=S.frozen(r,S.entries(raw,r),'u0'),b=w.TSSparkCore.frozen(r,w.TSSparkCore.entries(raw,r),'u0');a.equal(n.replay,b.replay);a.equal(JSON.stringify(n.results),JSON.stringify(b.results));
+});
+
+test('cold RTDB release, transient abort and immediate re-entry in another class',async()=>{
+ const x=setup(1,{coldTransactions:true,abortFirstRelease:true}),r=await x.join(0);
+ await x.call(0,'Leave',{raceId:r.id});a.equal(x.read(S.PREFIX+'/active/u0'),null);
+ const other=await x.join(0,'C2');a.notEqual(other.id,r.id);
+ await x.call(0,'Leave',{raceId:other.id});a.equal(x.read(S.PREFIX+'/active/u0'),null);
+ a.equal((await x.join(0)).id,r.id);
+});
+test('orphaned lock is repaired at re-entry, but valid entry stays locked',async()=>{
+ const x=setup(1,{coldTransactions:true}),r=await x.join(0);
+ await a.rejects(x.join(0,'C2'),/すでに/);
+ x.write(S.path(S.parse(r.id))+'/u0',null);
+ const other=await x.join(0,'C2');a.notEqual(other.id,r.id);
+ a.equal(x.read(S.PREFIX+'/active/u0').id,other.id);
 });
