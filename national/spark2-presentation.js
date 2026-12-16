@@ -1,7 +1,7 @@
 /* The actual main-game race screen and paint195 renderer are used, not a copy. */
 (function(root){
 'use strict';
-function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,recover,sample,raf,caf},payload){
+function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,recover,sample,schedule=setInterval,cancel=clearInterval,now=Date.now},payload){
  const {race,replay,uid}=payload,c=race.condition,r=[race.class+(race.kind==='special'?'特別競走':'普通競走'),0,race.kind==='special'?'特別':'条件',c.surface,c.dist,replay.roster.length,0,0,0,c.venue];
  const ids=['raceLayer106','racebox','phase','track','raceGround103','raceDots103','raceGap103','skillRace065',...Array.from({length:18},(_,i)=>'raceHorse103_'+(i+1))],parked=[];
  const el=(tag,cls='',value='')=>{let x=doc.createElement(tag);x.className=cls;x.textContent=value;return x};
@@ -15,7 +15,7 @@ function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,rec
  const colors=['#fff','#222','#c43d3d','#3169bc','#e2c539','#388b50','#e58a32','#df92b0'];
  const names=replay.roster.map(x=>{const row=el('div','entry'),num=el('b','',String(x.num)),name=el('span','','…');num.style.cssText='background:'+colors[x.frame-1]+';color:'+([1,5,8].includes(x.frame)?'#222':'#fff')+';padding:4px;min-width:27px;text-align:center';name.style.fontWeight=x.uid===uid?'bold':'normal';row.style.cssText='padding:3px 0;min-height:26px';row.append(num,name);rows.append(row);return name});
  const clock=el('p','','');draw.append(title,label,rows,clock);layer.append(head,box,draw);doc.body.append(layer);
- let stage='',count=0,lastPaint=-Infinity,closed=false,cinema={},goal=false,request=0;
+ let stage='',count=0,closed=false,cinema={},goal=false,timer=null;
  music('race');recover();
  function update(frame){
   if(closed)return;
@@ -23,15 +23,16 @@ function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,rec
   if(next!==stage){stage=next;if(next==='intro'){title.textContent=r[0];label.textContent='まもなく発走';rows.hidden=true;draw.style.gap='12px';sound('fanfare')}if(next==='race'){draw.remove();if(elapsed<600&&!goal&&count===0)sound('fanfare')}}
   if(next==='draw'){const n=Math.min(names.length,Math.max(1,Math.floor((elapsed+10000)/7000*names.length)));for(let i=count;i<n;i++)names[i].textContent=replay.roster[i].name;if(n>count){sound('click');count=n}clock.textContent='発走まで '+Math.ceil(-elapsed/1000)+'秒';return}
   if(next==='intro'){clock.textContent=Math.ceil(-elapsed/1000)+'秒';return}
-  if(frame.elapsed-lastPaint<42&&frame.phase!=='goal')return;lastPaint=frame.elapsed;
   const xs=replay.roster.map((x,i)=>({num:x.num,frame:x.frame,n:x.name,style:x.style,h:{skills:x.skills||[]},nationalOwn:x.uid===uid,pos:frame.points[i][0],lane:frame.points[i][1]})),lead=xs.reduce((a,b)=>b.pos>a.pos?b:a);
   if(frame.mode)track.dataset.photoReplay=frame.mode;else delete track.dataset.photoReplay;
   paint(xs,r,lead,replay.pace);cinemaAudio(cinema,frame.mode);if(frame.mode)cinemaLabel(frame.mode);
   if(frame.phase==='goal'){phaseText('ゴール ／ 着順確定中…');if(!goal){goal=true;sound('gain')}}
  }
- function tick(){if(closed)return;const frame=sample(replay,Date.now()+(payload.offset||0)-race.startAt);update(frame);if(frame.phase!=='goal')request=raf(tick)}
- if(sample&&raf)request=raf(tick);
- function close(){if(closed)return;closed=true;if(request&&caf)caf(request);layer.remove();for(const [x,id] of parked)x.id=id;cinemaAudio(cinema,'')}
+ // Use the same 45ms timer and elapsed-time clock as the existing friend race.
+ function stopClock(){if(timer!==null){cancel(timer);timer=null}}
+ function tick(){if(closed)return;const frame=sample(replay,now()+(payload.offset||0)-race.startAt);update(frame);if(frame.phase==='goal')stopClock()}
+ if(sample){tick();if(!goal&&!closed)timer=schedule(tick,45)}
+ function close(){if(closed)return;closed=true;stopClock();layer.remove();for(const [x,id] of parked)x.id=id;cinemaAudio(cinema,'')}
  return {update,close};
 }
 if(typeof module==='object'&&module.exports)module.exports={createView};else root.tsNationalPresentation58={createView};
