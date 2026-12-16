@@ -4,8 +4,8 @@ const core=require('./rank-core.cjs');
 const engine=require('./race-engine.cjs');
 const {assert,CLASSES,id}=core;
 const PREFIX='tsRankV1';
-function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUInt32LE(0),simulate=engine.simulate,verifyHorse=()=>{throw Error('サーバー育成証明の設定がありません')}}={}){
- const coll=n=>db.collection(PREFIX+n);
+function service(db,{clock=Date.now,randomSeed=()=>crypto.randomBytes(4).readUInt32LE(0),simulate=engine.simulate,prefix=PREFIX,verifyHorse=()=>{throw Error('サーバー育成証明の設定がありません')}}={}){
+ const coll=n=>db.collection(prefix+n);
  const config=coll('Config').doc('main'), horses=coll('Horses'), trainers=coll('Trainers'),races=coll('Races'),locks=coll('Locks'),queues=coll('Queues');
  const data=s=>s.exists?s.data():null;
  const checkEnabled=async()=>{assert((await config.get()).data()?.enabled===true,'全国戦は開発中です。現在は公開していません')};
