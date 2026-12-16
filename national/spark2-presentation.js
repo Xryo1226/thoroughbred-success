@@ -1,7 +1,7 @@
 /* The actual main-game race screen and paint195 renderer are used, not a copy. */
 (function(root){
 'use strict';
-function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,recover,sample,raf=typeof requestAnimationFrame==='function'?requestAnimationFrame:null,caf=typeof cancelAnimationFrame==='function'?cancelAnimationFrame:null,now=Date.now,monotonic=()=>performance.now()},payload){
+function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,recover,sample,metrics,raf=typeof requestAnimationFrame==='function'?requestAnimationFrame:null,caf=typeof cancelAnimationFrame==='function'?cancelAnimationFrame:null,now=Date.now,monotonic=()=>performance.now()},payload){
  const {race,replay,uid}=payload,c=race.condition,r=[race.class+(race.kind==='special'?'特別競走':'普通競走'),0,race.kind==='special'?'特別':'条件',c.surface,c.dist,replay.roster.length,0,0,0,c.venue];
  const ids=['raceLayer106','racebox','phase','track','raceGround103','raceDots103','raceGap103','skillRace065',...Array.from({length:18},(_,i)=>'raceHorse103_'+(i+1))],parked=[];
  const el=(tag,cls='',value='')=>{let x=doc.createElement(tag);x.className=cls;x.textContent=value;return x};
@@ -28,13 +28,13 @@ function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,rec
   const xs=replay.roster.map((x,i)=>({num:x.num,frame:x.frame,n:x.name,style:x.style,h:{skills:x.skills||[]},nationalOwn:x.uid===uid,pos:frame.points[i][0],lane:frame.points[i][1]})),lead=xs.reduce((a,b)=>b.pos>a.pos?b:a);
   if(frame.mode){if(track.dataset.photoReplay!==frame.mode)track.dataset.photoReplay=frame.mode}else if(track.dataset.photoReplay)delete track.dataset.photoReplay;
   paint(xs,r,lead,replay.pace);cinemaAudio(cinema,frame.mode);if(frame.mode)cinemaLabel(frame.mode);
-  if(frame.phase==='goal'){phaseText('ゴール ／ 着順確定中…');if(!goal){goal=true;sound('gain');payload.onGoal?.()}}
+  if(frame.phase==='goal'){phaseText('ゴール ／ 着順確定中…');if(!goal){goal=true;sound('gain');payload.onGoal?.(metrics?.snapshot(track.dataset.nationalRenderer||'svg'))}}
  }
  // Simulation remains on the 45ms grid; draw on the display clock (up to 60fps).
  // Anchor to server-adjusted wall time once, then use a monotonic clock.
  function stopClock(){if(request!==null&&caf)caf(request);request=null}
  function tick(ts){request=null;if(closed)return;
-  if(ts-lastDraw>=15.8){lastDraw=ts;const mono=monotonic(),wall=now();let wallEstimate=epoch+Math.max(0,mono-startMono);if(Math.abs(wall-wallEstimate)>250){epoch=wall;startMono=mono;wallEstimate=wall}const frame=sample(replay,wallEstimate+(payload.offset||0)-race.startAt);update(frame);if(frame.phase==='goal')return}
+  if(ts-lastDraw>=15.8){lastDraw=ts;const mono=monotonic(),wall=now();let wallEstimate=epoch+Math.max(0,mono-startMono);if(Math.abs(wall-wallEstimate)>250){epoch=wall;startMono=mono;wallEstimate=wall}const frame=sample(replay,wallEstimate+(payload.offset||0)-race.startAt);const before=monotonic();update(frame);if(frame.phase==='race'&&!frame.mode&&frame.elapsed<replay.durationMs)metrics?.record(ts,monotonic()-before);else metrics?.pause();if(frame.phase==='goal')return}
   if(!closed&&raf)request=raf(tick);
  }
  if(sample&&raf)tick(monotonic());
