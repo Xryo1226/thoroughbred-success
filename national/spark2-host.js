@@ -1,20 +1,21 @@
 /* Same-document national test overlay. The original game owns all audio. */
 (function(root){
 'use strict';
-function createHost({win,doc,music,recover,sound}){
- let frame=null,menu=null,previousFocus=null,previousInert=false;
+function createHost({win,doc,music,recover,sound,createRaceView,preload}){
+ let frame=null,menu=null,previousFocus=null,previousInert=false,view=null,viewId=null;
  const owns=child=>!!frame&&frame.contentWindow===child;
  const scene=k=>{if(k==='menu')music('title');else if(k==='race')music('race');recover()};
- const restore=()=>{if(!frame)return;const old=frame;frame=null;old.remove();if(menu){menu.inert=previousInert;menu=null}if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});previousFocus=null;music('title');recover()};
+ const unmount=()=>{view?.close();view=null;viewId=null};
+ const restore=()=>{if(!frame)return;unmount();const old=frame;frame=null;old.remove();if(menu){menu.inert=previousInert;menu=null}if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});previousFocus=null;music('title');recover()};
  const historyKey='tsNational57';
  const close=child=>{if(!owns(child))return;restore();if(win.history.state?.[historyKey])win.history.back()};
- const api={owns,scene(child,k){if(owns(child))scene(k)},effect(child,k){if(!owns(child))return;recover();sound(({click:'click',confirm:'up',start:'fanfare',goal:'gain',win:'win'})[k]||'click')},recover(child){if(owns(child))recover()},close};
+ const api={owns,mount(child,payload){if(!owns(child)||!createRaceView)return false;if(viewId!==payload.race.id){unmount();view=createRaceView(payload);viewId=payload.race.id}return !!view},frame(child,data){if(owns(child)&&view)view.update(data)},unmount(child){if(owns(child))unmount()},scene(child,k){if(owns(child))scene(k)},effect(child,k){if(!owns(child))return;recover();sound(({click:'click',confirm:'up',start:'fanfare',goal:'gain',win:'win'})[k]||'click')},recover(child){if(owns(child))recover()},close};
  win.addEventListener('popstate',()=>{if(frame&&!win.history.state?.[historyKey])restore()});
  function open(){
   if(frame)return;
-  scene('menu');previousFocus=doc.activeElement;menu=doc.getElementById('vs117');previousInert=!!menu?.inert;if(menu)menu.inert=true;
+  scene('menu');preload?.();previousFocus=doc.activeElement;menu=doc.getElementById('vs117');previousInert=!!menu?.inert;if(menu)menu.inert=true;
   frame=doc.createElement('iframe');frame.id='tsNationalFrame57';frame.title='全国オンライン対戦';frame.setAttribute('allow','autoplay');frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:#e8ede5;z-index:2147483646';
-  frame.src='national/spark2.html?v=11057&embed=1';doc.body.append(frame);
+  frame.src='national/spark2.html?v=11058&embed=1';doc.body.append(frame);
   try{if(!win.history.state?.[historyKey])win.history.pushState({...win.history.state,[historyKey]:true},'',win.location.href)}catch{}
  }
  return {api,open,restore};
