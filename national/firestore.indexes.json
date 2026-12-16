@@ -1,0 +1,14 @@
+{
+  "indexes":[
+    {"collectionGroup":"tsRankV1Races","queryScope":"COLLECTION","fields":[{"fieldPath":"kind","order":"ASCENDING"},{"fieldPath":"closeAt","order":"ASCENDING"}]},
+    {"collectionGroup":"tsRankV1Races","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"closeAt","order":"ASCENDING"}]},
+    {"collectionGroup":"tsRankV1Races","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"finishAt","order":"ASCENDING"}]},
+    {"collectionGroup":"tsRankV1Horses","queryScope":"COLLECTION","fields":[{"fieldPath":"eligible","order":"ASCENDING"},{"fieldPath":"provenance","order":"ASCENDING"},{"fieldPath":"rp","order":"DESCENDING"}]}
+  ],
+  "fieldOverrides":[
+    {"collectionGroup":"tsRankV1Races","fieldPath":"replay","indexes":[]},
+    {"collectionGroup":"tsRankV1Races","fieldPath":"entries","indexes":[]},
+    {"collectionGroup":"tsRankV1Races","fieldPath":"results","indexes":[]},
+    {"collectionGroup":"tsRankV1Horses","fieldPath":"snapshot","indexes":[]}
+  ]
+}
