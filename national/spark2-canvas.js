@@ -1,30 +1,28 @@
 /* One raster surface for the existing main-game race geometry. Presentation only. */
 (function(root){
 'use strict';
-const states=new WeakMap(),mod=n=>((n%48)+48)%48;
+const states=new WeakMap(),visual=typeof module==='object'&&module.exports?require('./spark2-smooth.js'):root.TSNationSmooth60;
 function create(track){
  const doc=track.ownerDocument,canvas=doc.createElement('canvas'),dpr=Math.min(2.5,Math.max(1,doc.defaultView?.devicePixelRatio||1));
  const w=340,h=205;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
  canvas.className='nationalTrack61';canvas.setAttribute('role','img');canvas.setAttribute('aria-label','レースの走行映像');
  const ctx=canvas.getContext('2d',{alpha:false})||canvas.getContext('2d');if(!ctx)return null;
  ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
- track.replaceChildren(canvas);const s={canvas,ctx,doc,dpr,sprites:new Map(),offset:0,last:null};states.set(track,s);return s;
+ track.replaceChildren(canvas);const s={canvas,ctx,doc,dpr,sprites:new Map()};states.set(track,s);return s;
 }
 function paint(track,{xs,leadM,leadX,scale,goalX,bend,surface,replaying,dist,colors,spread,hasOwn,label}){
  let s=states.get(track);if(!s)s=create(track);if(!s)return false;
- const g=s.ctx,prev=s.last,delta=prev?leadM-prev.leadM:0;
- s.offset=prev&&prev.replaying===replaying&&delta>=-0.01&&delta<60?mod(s.offset+delta*(prev.scale+scale)/2-(leadX-prev.leadX)):mod(340-leadX+leadM*scale);
- s.last={leadM,leadX,scale,replaying};
+ const g=s.ctx;
  g.fillStyle='#a8c77e';g.fillRect(0,0,340,205);
  g.beginPath();g.moveTo(0,30+bend(0));g.quadraticCurveTo(170,30+bend(170)-10,340,30);g.lineTo(340,168);g.quadraticCurveTo(170,168+bend(170)-10,0,168+bend(0));g.closePath();
  g.fillStyle=surface==='ダート'?'#bd976a':'#70a65b';g.fill();
  g.beginPath();g.moveTo(0,168+bend(0));g.quadraticCurveTo(170,168+bend(170)-10,340,168);g.strokeStyle='#fff';g.lineWidth=3;g.stroke();
- g.beginPath();for(let i=0;i<8;i++){const x=340-s.offset-i*48,b=bend(x);g.moveTo(x,31+b);g.lineTo(x,43+b);g.moveTo(x,155+b);g.lineTo(x,167+b)}
+ g.beginPath();for(const {x,major} of visual.railMarks({leadM,leadX,replaying,scale})){const b=bend(x),length=major?18:12;g.moveTo(x,31+b);g.lineTo(x,31+b+length);g.moveTo(x,167+b-length);g.lineTo(x,167+b)}
  g.globalAlpha=.45;g.lineWidth=1;g.stroke();g.globalAlpha=1;
  if(goalX<=340){g.beginPath();g.moveTo(goalX,30);g.lineTo(goalX,168);g.lineWidth=3;g.stroke()}
  g.textBaseline='alphabetic';
  for(const x of xs){
-  const xx=leadX-(leadM-x.pos*dist/100)*scale,yy=151-x.lane*24+bend(xx),own=x.nationalOwn||!x.h,key=x.num+'|'+x.frame+'|'+own;
+  const xx=leadX-(leadM-x.pos*dist/100)*scale,yy=151-x.lane*24+bend(xx)+visual.strideOffset(x,dist),own=x.nationalOwn||!x.h,key=x.num+'|'+x.frame+'|'+own;
   let sprite=s.sprites.get(key);
   if(!sprite){
    sprite=s.doc.createElement('canvas');sprite.width=Math.round(32*s.dpr);sprite.height=Math.round(22*s.dpr);
@@ -43,8 +41,8 @@ function paint(track,{xs,leadM,leadX,scale,goalX,bend,surface,replaying,dist,col
 }
 function release(track){states.delete(track);track.replaceChildren();delete track.dataset.nationalRenderer}
 function metrics(){
- let previous=null,intervals=0,intervalTotal=0,slow=0,maxGap=0,draws=0,drawTotal=0,maxDraw=0;
- return {record(ts,paintMs){if(previous!==null){const gap=Math.max(0,ts-previous);intervals++;intervalTotal+=gap;if(gap>=50)slow++;maxGap=Math.max(maxGap,gap)}previous=ts;draws++;drawTotal+=Math.max(0,paintMs);maxDraw=Math.max(maxDraw,paintMs)},pause(){previous=null},snapshot(renderer){return {renderer,frames:draws,fps:intervalTotal>0?Math.round(1000*intervals/intervalTotal):null,avgPaintMs:draws?Math.round(drawTotal/draws*10)/10:null,maxPaintMs:Math.round(maxDraw),slowFrames:slow,maxGapMs:Math.round(maxGap)}}};
+ let previous=null,intervals=0,intervalTotal=0,slow=0,maxGap=0,draws=0,drawTotal=0,maxDraw=0,progress=null,lastAdvance=null,maxReplayStallMs=0;
+ return {record(ts,paintMs,leadPercent){if(Number.isFinite(leadPercent)&&leadPercent>=10&&leadPercent<=90){if(progress===null||leadPercent>progress+.001){progress=leadPercent;lastAdvance=ts}else if(lastAdvance!==null)maxReplayStallMs=Math.max(maxReplayStallMs,ts-lastAdvance)}else{progress=null;lastAdvance=null}if(previous!==null){const gap=Math.max(0,ts-previous);intervals++;intervalTotal+=gap;if(gap>=50)slow++;maxGap=Math.max(maxGap,gap)}previous=ts;draws++;drawTotal+=Math.max(0,paintMs);maxDraw=Math.max(maxDraw,paintMs)},pause(){previous=null;progress=null;lastAdvance=null},snapshot(renderer){return {renderer,frames:draws,fps:intervalTotal>0?Math.round(1000*intervals/intervalTotal):null,avgPaintMs:draws?Math.round(drawTotal/draws*10)/10:null,maxPaintMs:Math.round(maxDraw),slowFrames:slow,maxGapMs:Math.round(maxGap),maxReplayStallMs:Math.round(maxReplayStallMs)}}};
 }
 const api={paint,release,metrics};if(typeof module==='object'&&module.exports)module.exports=api;else root.TSNationCanvas61=api;
 })(typeof window==='object'?window:{});
