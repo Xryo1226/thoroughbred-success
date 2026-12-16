@@ -26,7 +26,7 @@ function service({uid,db,clock=Date.now,storage,source,trainerName}){
  async function state(){const now=clock(),lock=await db.get(lockPath);let active=null;if(lock?.id){const r=S.parse(lock.id);if(r){if(await db.get(own(r)))active=await race(r.id);else await release(r).catch(()=>{})}}
  const d=current();if(!active&&d.last)active={...d.last,serverNow:now};await publish();const sp=S.specialEnd(now),pointers=await db.get(P+'/lobbies')||{};return{serverNow:now,horses:horses(),trainer:current().trainer,active,special:R.CLASSES.slice(1).map(cls=>({id:S.id('special',cls,sp),class:cls,condition:S.condition({class:cls,end:sp}),openAt:sp-S.SPECIAL,closeAt:sp})),conditions:Object.fromEntries(R.CLASSES.map(cls=>[cls,S.condition({class:cls,end:pointers[cls]||now})])),jockeys:E.jockeyNames}}
  async function lobby(cls){const p=P+'/lobbies/'+cls;for(let i=0;i<5;i++){const old=await db.get(p),now=clock();if(old){const r=S.parse(S.id('ordinary',cls,old));if(r){const room=await db.get(roomPath(r));if(now+200<S.cutoff(r,room))return r}}
- const stamp=Math.max(Math.floor(now),Number(old||0)+1);try{await db.transaction(p,x=>x===old||(!x&&!old)?stamp:undefined)}catch{}}
+ const stamp=Math.max(Math.floor(now),Number(old||0)+1);try{await db.transaction(p,x=>x===old||x==null?stamp:undefined)}catch{}}
  throw Error('募集枠が更新されました。もう一度お試しください')}
  async function join(choice){const picks=choice.horses;assert(Array.isArray(picks)&&picks.length>=1&&picks.length<=3&&new Set(picks.map(x=>x.horseId)).size===picks.length,'出走馬は重複なしで1〜3頭選んでください');
  const list=horses(),selected=picks.map(p=>{const h=list.find(x=>x.id===p.horseId);assert(h,'出走馬が見つかりません');return {h,p}}),cls=selected[0].h.class;assert(selected.every(x=>x.h.class===cls),'同じクラスの馬のみ登録できます');
