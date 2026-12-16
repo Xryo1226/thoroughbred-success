@@ -1,8 +1,9 @@
 /* The actual main-game race screen and paint195 renderer are used, not a copy. */
 (function(root){
 'use strict';
+const replayView=typeof module==='object'&&module.exports?require('./spark2-race-view.js'):root.TSNationRaceView58;
 function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,recover,sample,metrics,raf=typeof requestAnimationFrame==='function'?requestAnimationFrame:null,caf=typeof cancelAnimationFrame==='function'?cancelAnimationFrame:null,now=Date.now,monotonic=()=>performance.now()},payload){
- const {race,replay,uid}=payload,c=race.condition,r=[race.class+(race.kind==='special'?'特別競走':'普通競走'),0,race.kind==='special'?'特別':'条件',c.surface,c.dist,replay.roster.length,0,0,0,c.venue];
+ const {race,replay,uid}=payload,c=race.condition,rail=replayView?.railTimeline?.(replay,c.dist),r=[race.class+(race.kind==='special'?'特別競走':'普通競走'),0,race.kind==='special'?'特別':'条件',c.surface,c.dist,replay.roster.length,0,0,0,c.venue];
  const ids=['raceLayer106','racebox','phase','track','raceGround103','raceDots103','raceGap103','skillRace065',...Array.from({length:18},(_,i)=>'raceHorse103_'+(i+1))],parked=[];
  const el=(tag,cls='',value='')=>{let x=doc.createElement(tag);x.className=cls;x.textContent=value;return x};
  for(const id of ids){let old=doc.getElementById(id);if(old){parked.push([old,id]);old.id='tsNationalPark58_'+id}}
@@ -27,7 +28,7 @@ function createView({doc,paint,phaseText,cinemaLabel,cinemaAudio,sound,music,rec
   if(next==='intro'){const t=Math.ceil(-elapsed/1000)+'秒';if(clock.textContent!==t)clock.textContent=t;return}
   const xs=replay.roster.map((x,i)=>({num:x.num,frame:x.frame,n:x.name,style:x.style,h:{skills:x.skills||[]},nationalOwn:x.uid===uid,pos:frame.points[i][0],lane:frame.points[i][1]})),lead=xs.reduce((a,b)=>b.pos>a.pos?b:a);
   if(frame.mode){if(track.dataset.photoReplay!==frame.mode)track.dataset.photoReplay=frame.mode}else if(track.dataset.photoReplay)delete track.dataset.photoReplay;
-  paint(xs,r,lead,replay.pace);cinemaAudio(cinema,frame.mode);if(frame.mode)cinemaLabel(frame.mode);
+  track._nationalRailTravel63=rail?.at(frame.replayTime??frame.elapsed);paint(xs,r,lead,replay.pace);cinemaAudio(cinema,frame.mode);if(frame.mode)cinemaLabel(frame.mode);
   if(frame.phase==='goal'){phaseText('ゴール ／ 着順確定中…');if(!goal){goal=true;sound('gain');payload.onGoal?.(metrics?.snapshot(track.dataset.nationalRenderer||'svg'))}}
  }
  // Simulation remains on the 45ms grid; draw on the display clock (up to 60fps).
