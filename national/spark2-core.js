@@ -4,12 +4,20 @@ const E=typeof module==='object'&&module.exports?require('./functions/race-engin
 const R=typeof module==='object'&&module.exports?require('./functions/rank-core.cjs'):root.TSSparkRank;
 const V=typeof module==='object'&&module.exports?require('./spark2-race-view.js'):root.TSNationRaceView58;
 const PREFIX='tsRankSpark02', WAIT=600000, SPECIAL=300000, GRACE=1800, START=10000;
-const id=(kind,cls,end)=>(kind==='special'?'s':'o')+'_'+cls+'_'+end;
-function parse(value){const m=/^([os])_(C[123]|B[12]|A[12])_(\d{13})$/.exec(value||'');if(!m)return null;const kind=m[1]==='s'?'special':'ordinary',end=+m[3];if(kind==='special'&&(m[2]==='C3'||end%SPECIAL))return null;return {id:value,kind,class:m[2],end}}
+const SURFACES=['芝','ダート'];
+const queueKey=(cls,surface)=>cls+(surface==='芝'?'_t':surface==='ダート'?'_d':'');
+const id=(kind,cls,end,surface)=>(kind==='special'?'s':'o')+'_'+queueKey(cls,surface)+'_'+end;
+function parse(value){const m=/^([os])_(C[123]|B[12]|A[12])(?:_([td]))?_(\d{13})$/.exec(value||'');if(!m)return null;const kind=m[1]==='s'?'special':'ordinary',end=+m[4];if(kind==='special'&&(m[2]==='C3'||end%SPECIAL))return null;return {id:value,kind,class:m[2],end,...(m[3]?{surface:m[3]==='t'?'芝':'ダート'}:{})}}
 const deadline=r=>r.kind==='special'?r.end:r.end+WAIT;
-const path=r=>PREFIX+'/rounds/'+r.kind+'/'+r.class+'/'+r.end;
+const path=r=>PREFIX+'/rounds/'+r.kind+'/'+queueKey(r.class,r.surface)+'/'+r.end;
 const specialEnd=now=>(Math.floor(now/SPECIAL)+1)*SPECIAL;
-const condition=r=>R.conditionsFor(r.class,Math.floor(r.end/R.ROUND_MS));
+function condition(r,list,at){
+ if(!r.surface)return R.conditionsFor(r.class,Math.floor(r.end/R.ROUND_MS));
+ if(!list||!Number.isFinite(at))return {surface:r.surface};
+ const seed=r.id+'|'+at+'|'+list.map(e=>e.uid+':'+e.horseId+':'+e.registeredAt).join('|');
+ const venues=Object.keys(E.courses).filter(v=>E.courses[v][r.surface]?.length),venue=venues[hash32(seed+'|venue')%venues.length],ds=E.courses[venue][r.surface];
+ return {surface:r.surface,venue,dist:ds[hash32(seed+'|distance')%ds.length],going:['良','稍重','重','不良'][hash32(seed+'|going')%4]};
+}
 function hash32(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
 function entries(raw,r){const all=[];for(const [uid,p] of Object.entries(raw||{})){if(!R.id(uid)||!p||!Number.isInteger(p.joinedAt)||p.joinedAt<(r.kind==='special'?r.end-SPECIAL:r.end-10000)||p.joinedAt>=deadline(r))continue;
  const seen=new Set();for(const k of ['0','1','2']){const v=p.slots?.[k];try{if(!v||!R.id(v.horseId)||v.horseId.length>80||seen.has(v.horseId)||typeof v.snapshot!=='string'||v.snapshot.length>4500)continue;
@@ -32,10 +40,11 @@ function results(all,order,special){const b=all.length<=8?8:all.length<=12?12:18
  })}
 function frozen(r,room,all,uid){const list=select(all,r.kind==='special'),at=cutoff(r,room),selected=list.some(e=>e.uid===uid),base={...openView(r,room,all,uid,at),waiting:false,selected,startAt:at+START};
  if(!selected||list.length<6||people(list)<2)return {...base,status:'cancelled',reason:!selected?'出走枠外：ポイント変動なし':'6頭・2人に満たないため開催中止。ポイント変動なし',finishAt:at+GRACE};
+ base.condition=condition(r,list,at);
  const game=E.simulate(list,base.condition,hash32(r.id+'|'+list.map(e=>e.uid+':'+e.horseId).join('|')),r.kind==='special',1);
  return {...base,status:'running',replay:JSON.stringify({pace:game.pace,frames:game.frames,intervalMs:game.intervalMs,durationMs:game.durationMs,roster:game.roster.map(x=>({...x,skills:list.find(e=>e.horseId===x.horseId)?.snapshot.skills||[]})),photo:V?.photo(game.order,game.durationMs)||null}),results:results(list,game.order,r.kind==='special'),finishAt:base.startAt+game.durationMs}
 }
 function view(f,now){if(f.status==='cancelled')return {...f,serverNow:now};if(now<f.finishAt){const {results,...rest}=f;return {...rest,serverNow:now,status:'running'}}return {...f,serverNow:now,status:'finished'}}
-const api={PREFIX,WAIT,SPECIAL,GRACE,START,id,parse,path,deadline,specialEnd,condition,hash32,entries,select,eligible,people,cutoff,openView,frozen,view,results};
+const api={PREFIX,WAIT,SPECIAL,GRACE,START,SURFACES,queueKey,id,parse,path,deadline,specialEnd,condition,hash32,entries,select,eligible,people,cutoff,openView,frozen,view,results};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.TSSparkCore=api
 })(typeof window==='object'?window:{});

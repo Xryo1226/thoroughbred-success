@@ -3,7 +3,7 @@
     "lobbies": {
       ".read": "auth != null",
       "$class": {
-        ".write": "auth != null && ($class === 'C3' || $class === 'C2' || $class === 'C1' || $class === 'B2' || $class === 'B1' || $class === 'A2' || $class === 'A1') && newData.exists() && (!data.exists() || data.val()+600000 <= now || root.child('tsRankSpark02').child('rounds').child('ordinary').child($class).child(data.val() + '').child('close').exists() && root.child('tsRankSpark02').child('rounds').child('ordinary').child($class).child(data.val() + '').child('close').child('at').val() <= now)",
+        ".write": "auth != null && $class.matches(/^(C[123]|B[12]|A[12])(_[td])?$/) && newData.exists() && (!data.exists() || data.val()+600000 <= now || root.child('tsRankSpark02').child('rounds').child('ordinary').child($class).child(data.val() + '').child('close').exists() && root.child('tsRankSpark02').child('rounds').child('ordinary').child($class).child(data.val() + '').child('close').child('at').val() <= now)",
         ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 9999999999999 && newData.val() >= now - 10000 && newData.val() <= now + 10000"
       }
     },
@@ -11,7 +11,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid && ((!newData.exists() && data.exists() && (!root.child('tsRankSpark02').child('rounds').child(data.child('kind').val()).child(data.child('class').val()).child(data.child('end').val() + '').child('players').child($uid).exists() || now >= (data.child('kind').val() === 'special' ? data.child('end').val() : (root.child('tsRankSpark02').child('rounds').child(data.child('kind').val()).child(data.child('class').val()).child(data.child('end').val() + '').child('close').exists() ? root.child('tsRankSpark02').child('rounds').child(data.child('kind').val()).child(data.child('class').val()).child(data.child('end').val() + '').child('close').child('at').val() : data.child('end').val() + 600000)) + 1800)) || (newData.exists() && (!data.exists() || data.child('releaseAt').val() <= now)))",
-        ".validate": "newData.hasChildren(['id','kind','class','end','releaseAt']) && (newData.child('class').val() === 'C3' || newData.child('class').val() === 'C2' || newData.child('class').val() === 'C1' || newData.child('class').val() === 'B2' || newData.child('class').val() === 'B1' || newData.child('class').val() === 'A2' || newData.child('class').val() === 'A1') && (newData.child('kind').val() === 'ordinary' && root.child('tsRankSpark02').child('lobbies').child(newData.child('class').val()).val() === newData.child('end').val() && newData.child('end').val() <= now+10000 && newData.child('end').val() + 600000 > now || newData.child('kind').val() === 'special' && newData.child('class').val() !== 'C3' && newData.child('end').val() % 300000 === 0 && newData.child('end').val() > now && newData.child('end').val() <= now+300000) && newData.child('id').val() === (newData.child('kind').val() === 'ordinary' ? 'o_' : 's_') + newData.child('class').val() + '_' + newData.child('end').val() && newData.child('releaseAt').val() === newData.child('end').val() + (newData.child('kind').val() === 'ordinary' ? 720000 : 120000)",
+        ".validate": "newData.hasChildren(['id','kind','class','end','releaseAt']) && newData.child('class').val().matches(/^(C[123]|B[12]|A[12])(_[td])?$/) && (newData.child('kind').val() === 'ordinary' && root.child('tsRankSpark02').child('lobbies').child(newData.child('class').val()).val() === newData.child('end').val() && newData.child('end').val() <= now+10000 && newData.child('end').val() + 600000 > now || newData.child('kind').val() === 'special' && (newData.child('class').val() !== 'C3' && newData.child('class').val() !== 'C3_t' && newData.child('class').val() !== 'C3_d') && newData.child('end').val() % 300000 === 0 && newData.child('end').val() > now && newData.child('end').val() <= now+300000) && newData.child('id').val() === (newData.child('kind').val() === 'ordinary' ? 'o_' : 's_') + newData.child('class').val() + '_' + newData.child('end').val() && newData.child('releaseAt').val() === newData.child('end').val() + (newData.child('kind').val() === 'ordinary' ? 720000 : 120000)",
         "id": {
           ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
         },
@@ -19,7 +19,7 @@
           ".validate": "newData.val() === 'ordinary' || newData.val() === 'special'"
         },
         "class": {
-          ".validate": "(newData.val() === 'C3' || newData.val() === 'C2' || newData.val() === 'C1' || newData.val() === 'B2' || newData.val() === 'B1' || newData.val() === 'A2' || newData.val() === 'A1')"
+          ".validate": "newData.val().matches(/^(C[123]|B[12]|A[12])(_[td])?$/)"
         },
         "end": {
           ".validate": "newData.isNumber() && newData.val() % 1 === 0"
@@ -36,7 +36,7 @@
       "$kind": {
         "$class": {
           "$end": {
-            ".read": "auth != null && $end.matches(/^[0-9]{13}$/) && ($kind === 'ordinary' || $kind === 'special') && ($class === 'C3' || $class === 'C2' || $class === 'C1' || $class === 'B2' || $class === 'B1' || $class === 'A2' || $class === 'A1')",
+            ".read": "auth != null && $end.matches(/^[0-9]{13}$/) && ($kind === 'ordinary' || $kind === 'special') && $class.matches(/^(C[123]|B[12]|A[12])(_[td])?$/)",
             "players": {
               "$uid": {
                 ".write": "auth != null && auth.uid === $uid && ((!newData.exists() && data.exists() && ((root.child('tsRankSpark02').child('active').child($uid).child('end').val() + '') === $end && now < ($kind === 'special' ? root.child('tsRankSpark02').child('active').child($uid).child('end').val() : (root.child('tsRankSpark02').child('rounds').child($kind).child($class).child($end).child('close').exists() ? root.child('tsRankSpark02').child('rounds').child($kind).child($class).child($end).child('close').child('at').val() : root.child('tsRankSpark02').child('active').child($uid).child('end').val() + 600000)) || now >= data.child('joinedAt').val() + 86400000)) || (!data.exists() && newData.exists() && (root.child('tsRankSpark02').child('active').child($uid).child('end').val() + '') === $end && root.child('tsRankSpark02').child('active').child($uid).child('class').val() === $class && root.child('tsRankSpark02').child('active').child($uid).child('kind').val() === $kind && now < ($kind === 'special' ? root.child('tsRankSpark02').child('active').child($uid).child('end').val() : (root.child('tsRankSpark02').child('rounds').child($kind).child($class).child($end).child('close').exists() ? root.child('tsRankSpark02').child('rounds').child($kind).child($class).child($end).child('close').child('at').val() : root.child('tsRankSpark02').child('active').child($uid).child('end').val() + 600000))))",
@@ -466,7 +466,8 @@
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.hasChildren(['name','tp','runs','wins'])",
         "name": {
-          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40",
+          ".read": "auth != null"
         },
         "runs": {
           ".validate": "newData.isNumber() && newData.val() % 1 === 0 && newData.val() >= 0 && newData.val() <= 1000000"

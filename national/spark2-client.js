@@ -14,9 +14,10 @@ async function resolveName(storage,fetchProfile){
 function openWithName(n,manual=false){
  if(opened)return;trainerName=n;$('name').value=n;
  try{localStorage.setItem(TEST_NAME,n);if(manual&&!validName(readName(localStorage,MAIN_NAME))){localStorage.setItem(MAIN_NAME,n);localStorage.setItem('ts-registration-confirmed28','1')}}catch{}
- const open=()=>{if(opened)return;window.tsRankOpen();opened=true};
+ const open=()=>{if(opened)return;window.tsRankLoading(true);window.tsRankOpen();opened=true};
  if(typeof window.tsRankOpen==='function')open();else document.addEventListener('DOMContentLoaded',open,{once:true});
 }
+window.tsRankLoading=show=>{$('loadingScreen').hidden=!show};
 function message(t,e=false){$('status').textContent=t;$('status').classList.toggle('err',e)}
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Math.floor(Number(v)||0)));
 const combos=h=>Object.fromEntries(Object.entries(h?.combos||h?.peakSnapshot?.combos||{}).filter(([k,v])=>/^(?:[0-9]|[1-3][0-9])$/.test(k)&&Number.isFinite(Number(v))).map(([k,v])=>[k,clamp(v,0,100)]));
@@ -39,7 +40,7 @@ async function setup(){
  const app=a.getApps().find(x=>x.name==='friend25')||a.initializeApp(cfg,'friend25'),auth=b.getAuth(app);
  await auth.authStateReady();uid=(auth.currentUser||(await b.signInAnonymously(auth)).user).uid;
  const db=c.getDatabase(app),ref=p=>c.ref(db,p),now=()=>Date.now()+offset;
- await new Promise((resolve,reject)=>{let timer=setTimeout(()=>reject(Error('Firebase接続に時間がかかっています')),12000);function ready(){if(connected&&offsetReady){clearTimeout(timer);resolve()}}
+ await new Promise((resolve,reject)=>{let timer=setTimeout(()=>reject(Error('接続に時間がかかっています。もう一度お試しください')),12000);function ready(){if(connected&&offsetReady){clearTimeout(timer);resolve()}}
  c.onValue(ref('.info/connected'),s=>{connected=s.val()===true;ready()});c.onValue(ref('.info/serverTimeOffset'),s=>{if(Number.isFinite(s.val())){offset=s.val();offsetReady=true;ready()}})});
  const transport={check(){if(!connected)throw Error('通信が切れています。再接続してください')},get:async p=>(await c.get(ref(p))).val(),set:(p,v)=>c.set(ref(p),v),remove:p=>c.remove(ref(p)),transaction:async(p,fn)=>(await c.runTransaction(ref(p),fn,{applyLocally:false})).committed,timestamp:c.serverTimestamp,top:async(p,k,n)=>(await c.get(c.query(ref(p),c.orderByChild(k),c.limitToLast(n)))).val()};
  const key='ts-rank-spark02-'+uid,storage={get:()=>JSON.parse(localStorage.getItem(key)||'{}'),set:v=>localStorage.setItem(key,JSON.stringify(v))};
@@ -49,9 +50,9 @@ async function setup(){
  const n=await resolveName(localStorage,async()=>(await c.get(ref('profiles26/'+uid+'/name'))).val());
  trainerName=n||'トレーナー';$('horses').textContent=source().length+'頭を選択できます（テスト馬6頭を含む）。';
  message('全国テスト用Firebaseに接続しました');$('retry').hidden=true;
- if(n){$('nameForm').hidden=true;openWithName(n)}else{$('setupCard').hidden=false;$('nameForm').hidden=false;$('go').disabled=false}
+ if(n){$('nameForm').hidden=true;openWithName(n)}else{window.tsRankLoading(false);$('setupCard').hidden=false;$('nameForm').hidden=false;$('go').disabled=false}
 }
 window.tsRankBetaConnection={mode:'spark',get uid(){return uid},get trainerName(){return trainerName},call:(op,d)=>{if(!service)throw Error('Firebase接続を確認してください');return service.call(op,d)}};
-function start(){if(initPromise)return;message('Firebase接続を確認中…');$('setupCard').hidden=true;$('nameForm').hidden=true;$('go').disabled=true;$('retry').hidden=true;initPromise=setup().catch(e=>{message(/permission|denied/i.test(String(e?.message||e))?'新しい全国戦用ルールが未設定です。運営者がFirebaseルールを追加してください。':String(e?.message||'接続できません'),true);$('setupCard').hidden=false;$('retry').hidden=false}).finally(()=>initPromise=null)}
+function start(){if(initPromise)return;window.tsRankLoading(true);message('接続中…');$('setupCard').hidden=true;$('nameForm').hidden=true;$('go').disabled=true;$('retry').hidden=true;initPromise=setup().catch(e=>{window.tsRankLoading(false);message(/permission|denied/i.test(String(e?.message||e))?'新しい全国戦用ルールが未設定です。運営者がFirebaseルールを追加してください。':String(e?.message||'接続できません'),true);$('setupCard').hidden=false;$('retry').hidden=false}).finally(()=>initPromise=null)}
 $('go').onclick=()=>{const n=validName($('name').value);if(!n){message('トレーナー名を2〜12文字で入力してください',true);return}openWithName(n,true)};$('retry').onclick=start;start();
 })();
