@@ -1,0 +1,22 @@
+{
+  "tsCloudSave1": {
+    "$uid": {
+      "head": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.email != null",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email != null && newData.exists() && ((!data.exists() && newData.child('revision').val() === 1 && !newData.child('previous').exists()) || (data.exists() && newData.child('revision').val() === data.child('revision').val() + 1 && newData.child('previous/revision').val() === data.child('revision').val() && newData.child('previous/payload').val() === data.child('payload').val() && newData.child('previous/updatedAt').val() === data.child('updatedAt').val()))",
+        ".validate": "newData.hasChildren(['revision','payload','updatedAt'])",
+        "revision": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+        "payload": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1500000" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now" },
+        "previous": {
+          ".validate": "newData.hasChildren(['revision','payload','updatedAt'])",
+          "revision": { ".validate": "newData.isNumber() && newData.val() >= 1" },
+          "payload": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1500000" },
+          "updatedAt": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now" },
+          "$other": { ".validate": false }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

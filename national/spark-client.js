@@ -17,7 +17,22 @@ function source(){
  out.push({id,class:'C3',snapshot});
  }return [...out,...fixtures];
 }
+// Protect the standalone race page against concurrent save migration.
+let tsCloudLockPromise;
+function tsCloudRaceLock(){
+ if(tsCloudLockPromise)return tsCloudLockPromise;
+ if(localStorage.getItem('ts-cloud-journal1'))return Promise.reject(Error('先にセーブ管理でデータ移行を復旧してください。'));
+ if(window.parent!==window){try{if(window.parent.TSCloudRuntime)return Promise.resolve()}catch{}}
+ if(!navigator.locks)return Promise.resolve();
+ tsCloudLockPromise=new Promise((resolve,reject)=>{
+  navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
+   if(!lock){tsCloudLockPromise=null;reject(Error('別のTS競馬画面が開いています。閉じてから再試行してください。'));return}
+   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',release,{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
+  }).catch(e=>{tsCloudLockPromise=null;reject(e)});
+ });return tsCloudLockPromise;
+}
 async function setup(){
+ await tsCloudRaceLock();
  const base='https://www.gstatic.com/firebasejs/13.5.0/',[a,b,c]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]);
  // Reuse the existing game's anonymous-auth app name on the same origin.
  const app=a.getApps().find(x=>x.name==='friend25')||a.initializeApp(cfg,'friend25'),auth=b.getAuth(app);

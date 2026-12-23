@@ -6,7 +6,22 @@ const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),
 const cfg={apiKey:'AIzaSyDxC0AeZy-Xr6Bt5EACOXyKCt3FVn5mDXg',authDomain:'thoroughbred-success.firebaseapp.com',projectId:'thoroughbred-success',appId:'1:134056285048:web:cdc0f90116e27a99262e8d'};
 let client=null,uid='',trainerName='',status=null,busy=false,pending=null;
 function message(text,error=false){let e=$('betaStatus');e.textContent=text;e.classList.toggle('beta-error',error)}
+// Protect the standalone race page against concurrent save migration.
+let tsCloudLockPromise;
+function tsCloudRaceLock(){
+ if(tsCloudLockPromise)return tsCloudLockPromise;
+ if(localStorage.getItem('ts-cloud-journal1'))return Promise.reject(Error('先にセーブ管理でデータ移行を復旧してください。'));
+ if(window.parent!==window){try{if(window.parent.TSCloudRuntime)return Promise.resolve()}catch{}}
+ if(!navigator.locks)return Promise.resolve();
+ tsCloudLockPromise=new Promise((resolve,reject)=>{
+  navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
+   if(!lock){tsCloudLockPromise=null;reject(Error('別のTS競馬画面が開いています。閉じてから再試行してください。'));return}
+   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',release,{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
+  }).catch(e=>{tsCloudLockPromise=null;reject(e)});
+ });return tsCloudLockPromise;
+}
 async function init(){
+ await tsCloudRaceLock();
  if(client)return;
  if(local){uid=q.get('rankDevUid')||'u0';client=async(op,data)=>{const r=await fetch('/__tsrank_beta_dev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid,op,data})});const j=await r.json();if(!r.ok)throw Error(j.error||'通信エラー');return j};return}
  const base='https://www.gstatic.com/firebasejs/13.5.0/';
