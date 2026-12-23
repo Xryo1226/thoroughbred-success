@@ -17,3 +17,32 @@ test('data changed before journal creation is refused',async()=>{const s=storage
 
 test('same UID recovery checks actual auth and rejects mismatches without changes',async()=>{const s=storage(original),j=await V.journal(s,'old','old',target,null,C.canonical(original));assert.throws(()=>V.finish(s,j.id,j.record,()=> 'other'),/停止/);await assert.rejects(V.recovery(s,()=> 'other'),/停止/);await assert.rejects(V.recovery(s,undefined),/停止/);assert.equal(s.getItem(C.JOURNAL),j.id);assert.deepEqual({...C.capture(s,'old',true)},original)});
 test('explicit representative deletion is journalled, finish is authorized, rollback preserves it',async()=>{const {fresh,storage}=require('./fixtures.cjs'),before={...fresh(),[C.REP]:'horse1'},s=storage(before),temp=storage(before);C.setRepresentative(temp,null);const target=C.capture(temp,'old');const j=await V.journal(s,'old','old',target,null,C.canonical(before));assert.deepEqual(j.record.remove,[C.REP]);V.finish(s,j.id,j.record,()=> 'old');assert.equal(s.getItem(C.REP),null);assert.equal(s.getItem(C.ROOT),before[C.ROOT]);const t=storage(before),j2=await V.journal(t,'old','old',target,null,C.canonical(before));C.applyMap(t,j2.record.target,'old',false,j2.record.remove);assert.equal(t.getItem(C.REP),null);await V.recovery(t,()=> 'old');assert.equal(t.getItem(C.REP),'horse1');assert.equal(t.getItem(C.REP_ACTION),null)});
+
+test('old tab cannot overwrite isolated restored save; both generations retained',async()=>{
+ const raw=storage(original),active=await V.ensureNamespace(raw,'old');
+ assert.deepEqual({...C.capture(active,'old',true)},original);
+ const marker=raw.getItem(C.ACTIVE);assert.ok(marker);assert.equal(await V.legacyChanged(raw),false);
+ const j=await V.journal(active,'old','old',target,null,C.canonical(original));V.finish(active,j.id,j.record,()=> 'old');
+ raw.setItem(C.ROOT,original[C.ROOT]);raw.setItem(C.ROOT+'-world',JSON.stringify({...JSON.parse(original[C.ROOT+'-world']),week:23}));
+ assert.equal(active.getItem(C.ROOT),target[C.ROOT]);assert.equal(active.getItem(C.ROOT+'-world'),target[C.ROOT+'-world']);
+ assert.equal(raw.getItem(C.ROOT),original[C.ROOT]);assert.equal(await V.legacyChanged(raw),true);
+ assert.equal(JSON.parse((await V.get(marker)).body).keys[C.ROOT],original[C.ROOT]);
+ assert.equal((await V.ensureNamespace(raw,'old')).getItem(C.ROOT),target[C.ROOT]);
+});
+test('IDB failure prevents initial namespace activation and all source writes',async()=>{
+ const raw=storage(original);failAdd=true;try{await assert.rejects(V.ensureNamespace(raw,'old'),/disk full/);assert.equal(raw.getItem(C.ACTIVE),null);assert.deepEqual({...C.capture(raw,'old',true)},original);assert.equal(C.hasOrphan(raw),false)}finally{failAdd=false}
+});
+test('quota failure at activation rolls back only staged keys, leaves source and vault intact',async()=>{
+ const raw=storage(original);raw.fail(C.ACTIVE);await assert.rejects(V.ensureNamespace(raw,'old'),/quota/);assert.equal(raw.getItem(C.ACTIVE),null);assert.equal(C.hasOrphan(raw),false);assert.deepEqual({...C.capture(raw,'old',true)},original);raw.fail(null);assert.deepEqual({...C.capture(await V.ensureNamespace(raw,'old'),'old',true)},original);
+});
+test('missing marker with existing protected keys never silently reimports old save',async()=>{
+ const raw=storage(original),active=await V.ensureNamespace(raw,'old');active.setItem(C.ROOT,target[C.ROOT]);raw.removeItem(C.ACTIVE);
+ assert.throws(()=>active.setItem(C.ROOT,original[C.ROOT]),/変更/);await assert.rejects(V.ensureNamespace(raw,'old'),/未完了/);assert.equal(active.getItem(C.ROOT),target[C.ROOT]);assert.equal(raw.getItem(C.ROOT),original[C.ROOT]);
+});
+test('two independent browser storage areas keep distinct saves, including original copies',async()=>{
+ const a=storage(original),b=storage(target),aa=await V.ensureNamespace(a,'old'),bb=await V.ensureNamespace(b,'old');
+ assert.notEqual(a.getItem(C.ACTIVE),b.getItem(C.ACTIVE));assert.equal(aa.getItem(C.ROOT),original[C.ROOT]);assert.equal(bb.getItem(C.ROOT),target[C.ROOT]);
+ // no confirmation = no journal or write; confirmed choice changes only destination protected namespace.
+ const j=await V.journal(aa,'old','old',target,null,C.canonical(original));V.finish(aa,j.id,j.record,()=> 'old');
+ assert.equal(a.getItem(C.ROOT),original[C.ROOT]);assert.equal(b.getItem(C.ROOT),target[C.ROOT]);assert.equal(bb.getItem(C.ROOT),target[C.ROOT]);assert.equal(aa.getItem(C.ROOT),target[C.ROOT]);
+});

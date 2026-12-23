@@ -2,11 +2,23 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TSCloudCore=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const ROOT='thoroughbred-success-1', META='ts-cloud-sync1', JOURNAL='ts-cloud-journal1', LOCK='ts-cloud-game1', MAX=1500000;
+const ACTIVE='ts-cloud-protected67-active', PREFIX='ts-cloud-protected67:', INITIAL='ts-cloud-initialBackup1';
 const REP='ts-representative41',REP_ACTION='ts-representative-action67';
 const COMMON=new Set(['ts-trainer-name26','ts-registration-confirmed28',REP,REP_ACTION,'ts-profile-style49','ts-rank-spark-name']);
 const RANK=/^ts-rank-spark0[12]-([A-Za-z0-9_-]{1,128})$/;
 const validUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid);
 function allowed(k,uid,all=false){if(typeof k!=='string')return false;if(k===ROOT||k.startsWith(ROOT+'-')||COMMON.has(k))return true;const m=RANK.exec(k);return !!m&&(all||m[1]===uid)}
+const control=k=>[META,JOURNAL,INITIAL].includes(k);
+const generationId=id=>typeof id==='string'&&/^\d+-[a-f0-9-]{36}$/.test(id);
+function namespace(raw,id=raw.getItem(ACTIVE),stage=false){
+ if(!generationId(id)||(!stage&&raw.getItem(ACTIVE)!==id))throw Error('保護領域を確認できません。');
+ const prefix=PREFIX+id+':',keys=()=>{const out=[];for(let i=0;i<raw.length;i++){const k=raw.key(i);if(k?.startsWith(prefix))out.push(k.slice(prefix.length))}return out};
+ const guard=k=>{if(!allowed(k,null,true)&&!control(k))throw Error('保存対象外の項目です。');if(!stage&&raw.getItem(ACTIVE)!==id)throw Error('保護領域が変更されました。保存を停止しました。')};
+ return {id,prefix,get length(){return keys().length},key:i=>keys()[i]??null,getItem:k=>raw.getItem(prefix+k),setItem(k,v){guard(k);raw.setItem(prefix+k,v)},removeItem(k){guard(k);raw.removeItem(prefix+k)}};
+}
+function readStorage(raw){const id=raw.getItem(ACTIVE);if(id!==null)return namespace(raw,id);return {get length(){return raw.length},key:i=>raw.key(i),getItem:k=>raw.getItem(k),setItem(){throw Error('保護領域未確認')},removeItem(){throw Error('保護領域未確認')}}}
+function hasOrphan(raw){for(let i=0;i<raw.length;i++)if(raw.key(i)?.startsWith(PREFIX))return true;return false}
+function logicalEvent(storage,k){return storage?.prefix&&k?.startsWith(storage.prefix)?k.slice(storage.prefix.length):k}
 function canonical(map){const out=Object.create(null);for(const k of Object.keys(map).sort())out[k]=map[k];return JSON.stringify({schema:1,keys:out})}
 function capture(storage,uid,all=false){const out=Object.create(null);for(let i=0;i<storage.length;i++){const k=storage.key(i);if(allowed(k,uid,all)){const v=storage.getItem(k);if(v!==null)out[k]=v}}return out}
 function rawKeys(map,uid,all=false){if(!map||typeof map!=='object'||Array.isArray(map))throw Error('保存データの形式が不正です。');const out=Object.create(null);for(const [k,v] of Object.entries(map)){if(!allowed(k,uid,all)||typeof v!=='string')throw Error('対象外の保存項目があります。');out[k]=v}return out}
@@ -19,7 +31,8 @@ const str=x=>typeof x==='string';
 // Defense in depth: imported strings (including unknown nested legacy fields) cannot contain raw HTML,
 // quotes, entity or JS escape syntax. Originals are always preserved/exportable, never rewritten.
 // Display text is also escaped where rendered; do not treat this check as a general HTML sanitizer.
-const safeText=x=>str(x)&&!/[<>&"'\x60\\\u0000-\u001f\u007f]/.test(x);
+// Bare ampersands in legacy names (A&B) are ordinary text, not markup.
+const safeText=x=>str(x)&&!/[<>"'\x60\\\u0000-\u001f\u007f]/.test(x)&&!/&(?:#|(?:lt|gt|quot|apos|amp)(?:;|\b)|[a-z][a-z0-9]+;)/i.test(x);
 function safeTree(x,depth=0){if(depth>80)return false;if(str(x))return safeText(x);if(x===null||bool(x))return true;if(typeof x==='number')return Number.isFinite(x);if(Array.isArray(x))return x.every(v=>safeTree(v,depth+1));return obj(x)&&Object.entries(x).every(([k,v])=>safeText(k)&&!['__proto__','constructor','prototype'].includes(k)&&safeTree(v,depth+1))}
 const oneOf=(...values)=>v=>values.includes(v);
 const sex=oneOf('牡','牝'),surface=oneOf('芝','ダート','万能'),style=oneOf('逃げ','先行','差し','追込'),growth=oneOf('超早熟','早熟','普通','晩成','超晩成');
@@ -39,7 +52,11 @@ const strings=x=>arr(x,str);
 const count=int;
 const results=x=>arr(x,record);
 const dict=(x,fn)=>obj(x)&&Object.values(x).every(v=>fn(v));
-const horseOptional=h=>opt(h,'best',stats)&&opt(h,'skills',strings)&&opt(h,'rivals',v=>dict(v,x=>fields(x,{n:str,w:count,l:count})&&opt(x,'points',count)))&&opt(h,'combos',v=>dict(v,count))&&opt(h,'peakSnapshot',v=>fields(v,{stats,dist:v=>int(v,800,4000),surface,style,adapt:v=>int(v,0,10),mastery:v=>int(v,0,10),skills:strings}))&&opt(h,'enhance47',v=>arr(v,n=>int(n,0,149),6))&&opt(h,'adapt',v=>int(v,0,10))&&opt(h,'mastery',v=>int(v,0,10))&&opt(h,'style',style)&&opt(h,'coat',coat)&&opt(h,'baseSurface45',surface)&&opt(h,'surfaceBoost472',v=>int(v,0,4))&&opt(h,'adaptBoost472',v=>int(v,0,10))&&opt(h,'ending104',oneOf('s','a','b','c','injury','secret'))&&opt(h,'surfaceAdapt45',v=>int(v,0,4));
+const goldSkills=new Set(['異次元の末脚','無尽蔵の体力','驚異の勝負根性','不屈の闘志','逃走劇','高速巡航','捲りの達人','大舞台の鬼','道悪の鬼','ロケットスタート','自在の脚','砂上の覇者','電光石火','豪脚一閃',...['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉','大井'].map(x=>x+'巧者')]);
+const goldSkill=k=>goldSkills.has(k);
+function goldEvent(e,h){return e===null||fields(e,{opts:v=>arr(v,goldSkill)&&v.length>=1&&v.length<=3&&new Set(v).size===v.length,stage:v=>int(v,0,2),due:v=>int(v,1,9*48+52)})&&opt(e,'k',goldSkill)&&opt(e,'runs',count)&&(e.stage===0||e.opts.includes(e.k))&&(e.stage!==2||int(e.runs,0,Array.isArray(h.history)?h.history.length:0));}
+function checkStartup(map){for(const k of [ROOT,ROOT+'-practice105']){if(!Object.hasOwn(map,k))continue;const d=JSON.parse(map[k]);if(!obj(d))throw Error('保存データが破損しています。');if(k===ROOT&&Object.hasOwn(d,"archive")&&(!Array.isArray(d.archive)||d.archive.some(h=>!obj(h))))throw Error("引退馬データが破損しています。");const hs=k===ROOT?[d.s,...(Array.isArray(d.archive)?d.archive:[])]:[d.horse];for(const h of hs){if(h==null)continue;if(!obj(h)||!opt(h,'goldEvent066',e=>goldEvent(e,h))||!opt(h,'goldClosed066',v=>arr(v,goldSkill)))throw Error('特殊スキルイベントが破損しています。元データは変更せず停止しました。');}}}
+const horseOptional=h=>opt(h,'goldEvent066',e=>goldEvent(e,h))&&opt(h,'goldClosed066',v=>arr(v,goldSkill))&&opt(h,'best',stats)&&opt(h,'skills',strings)&&opt(h,'rivals',v=>dict(v,x=>fields(x,{n:str,w:count,l:count})&&opt(x,'points',count)))&&opt(h,'combos',v=>dict(v,count))&&opt(h,'peakSnapshot',v=>fields(v,{stats,dist:v=>int(v,800,4000),surface,style,adapt:v=>int(v,0,10),mastery:v=>int(v,0,10),skills:strings}))&&opt(h,'enhance47',v=>arr(v,n=>int(n,0,149),6))&&opt(h,'adapt',v=>int(v,0,10))&&opt(h,'mastery',v=>int(v,0,10))&&opt(h,'style',style)&&opt(h,'coat',coat)&&opt(h,'baseSurface45',surface)&&opt(h,'surfaceBoost472',v=>int(v,0,4))&&opt(h,'adaptBoost472',v=>int(v,0,10))&&opt(h,'ending104',oneOf('s','a','b','c','injury','secret'))&&opt(h,'surfaceAdapt45',v=>int(v,0,4));
 const horseBase={name:nonempty,age:v=>int(v,2,9),stats,wins:count,gi:count,earn:num,dist:v=>int(v,800,4000),surface,growth,sex};
 function retired(h){return fields(h,{...horseBase,runs:count,history:results,reason:str})&&h.wins<=h.runs&&h.gi<=h.wins&&horseOptional(h)&&(!h.enhance47||h.enhance47.every((v,i)=>v+(h.peakSnapshot?.stats||h.best||h.stats)[i]<=150))}
 function player(h){return h===null||fields(h,{...horseBase,w:v=>int(v,1,48),caps:stats,xp:v=>arr(v,num,3),history:results,log:strings,skills:strings,energy:v=>num(v,0,200),health:v=>num(v,0,100),mood:v=>int(v,1,5),style,retired:bool,local:bool})&&horseOptional(h)&&opt(h,'energyUp21',v=>int(v,0,20))&&opt(h,'useUp21',v=>int(v,0,10))&&h.energy<=100+5*(h.energyUp21||0)&&h.stats.every((v,i)=>v<=h.caps[i])&&h.gi<=h.wins&&h.wins<=h.history.length&&opt(h,'talent',v=>int(v,0,5))&&opt(h,'peakAge',v=>num(v,0,10))&&opt(h,'decline',v=>num(v,0,10))&&opt(h,'income',num)&&opt(h,'ready',v=>num(v,0,100))&&opt(h,'fatigue',v=>num(v,0,100))&&opt(h,'rights',strings)&&opt(h,'goalPlan107',v=>v===null||fields(v,{name:str,age:v=>int(v,2,9),steps:strings}))&&opt(h,'event',v=>v===null||str(v))&&opt(h,'target',v=>v===null||str(v))}
@@ -123,5 +140,5 @@ function metaRaw(uid,revision,hash){if(!validUid(uid)||!Number.isSafeInteger(rev
 function setMeta(storage,value){if(value===null)storage.removeItem(META);else storage.setItem(META,value);if(storage.getItem(META)!==value)throw Error('同期情報の保存を確認できません。')}
 function recoveryDirection(record,currentUid){if(!validUid(currentUid)&&currentUid!==null)throw Error('認証未確認のため復旧を停止しました。');if(currentUid===record.fromUid)return 'rollback';if(record.fromUid!==record.toUid&&currentUid===record.toUid)return 'finish';throw Error('ログイン先を確認できないため、復旧を停止しました。')}
 async function sha(data){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
-return {ROOT,META,JOURNAL,LOCK,MAX,REP,REP_ACTION,explicitDeletes,setRepresentative,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,validate,slots,fullManifest,verifyFull,unboundInitial,restorePlan,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
+return {apiVersion:4,ACTIVE,PREFIX,INITIAL,namespace,readStorage,hasOrphan,logicalEvent,checkStartup,ROOT,META,JOURNAL,LOCK,MAX,REP,REP_ACTION,explicitDeletes,setRepresentative,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,validate,slots,fullManifest,verifyFull,unboundInitial,restorePlan,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
 });

@@ -7,16 +7,20 @@ const cfg={apiKey:'AIzaSyDxC0AeZy-Xr6Bt5EACOXyKCt3FVn5mDXg',authDomain:'thorough
 let client=null,uid='',trainerName='',status=null,busy=false,pending=null;
 function message(text,error=false){let e=$('betaStatus');e.textContent=text;e.classList.toggle('beta-error',error)}
 // Protect the standalone race page against concurrent save migration.
-let tsCloudLockPromise;
+let tsCloudLockPromise,tsRankStorage=null;
 function tsCloudRaceLock(){
  if(tsCloudLockPromise)return tsCloudLockPromise;
- if(localStorage.getItem('ts-cloud-journal1'))return Promise.reject(Error('先にセーブ管理でデータ移行を復旧してください。'));
- if(window.parent!==window){try{if(window.parent.TSCloudRuntime)return Promise.resolve()}catch{}}
- if(!navigator.locks)return Promise.resolve();
+ if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==4)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
+ if(!navigator.locks)return Promise.reject(Error('安全な保存用の排他機能が利用できません。'));
  tsCloudLockPromise=new Promise((resolve,reject)=>{
   navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
-   if(!lock){tsCloudLockPromise=null;reject(Error('別のTS競馬画面が開いています。閉じてから再試行してください。'));return}
-   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',release,{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
+   if(!lock)throw Error('別のTS競馬画面が開いています。閉じてから再試行してください。');
+   await import('../cloud-save/core.js?v=4');await import('../cloud-save/vault.js?v=4');
+   const C=window.TSCloudCore,V=window.TSCloudVault;
+   if(C?.apiVersion!==4||V?.apiVersion!==4||!window.localStorage.getItem(C.ACTIVE))throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
+   const store=await V.ensureNamespace(window.localStorage);let live=true;tsRankStorage=Object.assign(Object.create(store),{setItem(k,v){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.setItem(k,v)},removeItem(k){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.removeItem(k)}});
+   if(tsRankStorage.getItem(C.JOURNAL))throw Error('先にセーブ管理でデータ移行を復旧してください。');
+   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',()=>{live=false;release()},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
   }).catch(e=>{tsCloudLockPromise=null;reject(e)});
  });return tsCloudLockPromise;
 }
@@ -42,7 +46,7 @@ function snapshot(h){
  const style=['逃げ','先行','差し','追込'].includes(p.style||h.style)?p.style||h.style:'先行';
  return {name:h.name.trim().slice(0,40),stats:stats.map((v,i)=>Math.min(150,clamp(v,1,120)+clamp(h.enhance47?.[i],0,150))),dist:clamp(Number(p.dist||h.dist)||2000,800,4000),surface:['芝','ダート','万能'].includes(surface)?surface:'芝',surfaceAdapt45,style,adapt,mastery:clamp(p.mastery||h.mastery,0,100),skills:[...new Set((Array.isArray(h.skills)?h.skills:Array.isArray(p.skills)?p.skills:[]).filter(x=>typeof x==='string'))].slice(0,64),combos:{}};
 }
-function archive(){try{const d=JSON.parse(localStorage.getItem('thoroughbred-success-1')||'null');return (Array.isArray(d?.archive)?d.archive:[]).map(snapshot).filter(Boolean)}catch{return []}}
+function archive(){try{const d=JSON.parse(tsRankStorage.getItem('thoroughbred-success-1')||'null');return (Array.isArray(d?.archive)?d.archive:[]).map(snapshot).filter(Boolean)}catch{return []}}
 let own=[];
 function showArchive(){
  own=archive();const select=$('betaHorse');select.replaceChildren();
