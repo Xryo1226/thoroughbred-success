@@ -1,0 +1,10 @@
+'use strict';
+const C=require('../core.js');
+function wallet(cash=100){return {cash,earned:0,spent:0,items:Object.fromEntries(['carrot','feed','fatigue','care','guide','mood','ticket','book','legend','energyUp','useUp'].map(k=>[k,0])),hg:0,encounterTicket:0,cg:false,careerPrize46:0,login46:{day:'',count:0,shownDay:''},event47:{rev:0,materials:Array(8).fill(0),stamina:100,anchor:0,lastNow:0,clears:Array.from({length:8},()=>Array(5).fill(false)),last:null}}}
+function world(){return {next:1,year:1,week:21,horses:[{id:0,n:'ワールド馬',age:2,sex:'牡',surface:'芝',dist:1600,style:'先行',growth:'普通',cap:62,t:0,wins:0,gi:0,earn:0,income:0,runs:0,last:-99,h:[],retired:false}],news:[],results:[],awards:[]}}
+function player(){return {name:'保護馬',age:2,stats:[10,20,30,40,50,60],wins:0,gi:0,earn:0,dist:1600,surface:'芝',growth:'普通',sex:'牡',w:21,caps:Array(6).fill(120),xp:[0,0,0],history:[],log:[],skills:[],energy:100,health:100,mood:3,style:'先行',retired:false,local:false}}
+function rank(tp=10){return {ratings:{},trainer:{tp,runs:0,wins:0},settled:[],last:null,pending:[]}}
+function fresh(cash=100){return {[C.ROOT]:JSON.stringify({s:null,archive:[],wallet110:wallet(cash)}),[C.ROOT+'-world']:JSON.stringify(world())}}
+function progress(uid='uidA'){const m=fresh(1234567),d=JSON.parse(m[C.ROOT]);d.s={...player(),practice:true};d.archive=[{...player(),name:'殿堂馬',reason:'引退',runs:0}];d.wallet110.hg=12;m[C.ROOT]=JSON.stringify(d);return {...m,[C.ROOT+'-collection104']:JSON.stringify({s:{name:'殿堂馬',runs:1,wins:1,gi:1,earn:10,reason:'引退',best:['有馬記念']}}),[C.ROOT+'-daily105']:'{"1":true}',[C.ROOT+'-pending106']:'[2]',[C.ROOT+'-practice105']:JSON.stringify({horse:player(),world:world()}),[C.ROOT+'-dream064']:'[]',['ts-rank-spark02-'+uid]:JSON.stringify(rank()),'ts-trainer-name26':'調教師'}}
+function storage(data={}){const m=new Map(Object.entries(data));let failKey=null;return {get length(){return m.size},key:i=>[...m.keys()][i]??null,getItem:k=>m.get(k)??null,setItem:(k,v)=>{if(k===failKey)throw Error('quota');m.set(k,String(v))},removeItem:k=>m.delete(k),fail:k=>failKey=k}}
+module.exports={wallet,world,player,rank,fresh,progress,storage};

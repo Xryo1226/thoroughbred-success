@@ -1,0 +1,14 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),{execFileSync}=require('child_process'),C=require('../core.js'),{storage}=require('./fixtures.cjs');
+const raw=execFileSync('git',['show',(process.env.TS_LEGACY_REF||'e0103fb6a899fcf5d166b1189ee9d8d753a9b36b')+':index.html'],{encoding:'utf8',maxBuffer:2000000});
+function engine(html,initial={}){
+ const start=html.indexOf('const $=id=>document.getElementById(id)'),end=html.indexOf('</script>',start),src=html.slice(start,end),cut=src.lastIndexOf('migrateNames107();render();titleScreen();');
+ assert.ok(start>=0&&end>start&&cut>0);
+ const localStorage=storage(initial),node=new Proxy({},{get(t,k){if(k==='style'||k==='dataset')return {setProperty(){}};if(k==='classList')return {add(){},remove(){},toggle(){},contains:()=>false};if(k==='querySelectorAll')return ()=>[];if(k==='children')return [];if(k==='querySelector'||k==='closest')return ()=>null;if(k==='value')return '';return ()=>{}},set:()=>true});
+ const document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],createElement:()=>node,addEventListener(){},body:node,documentElement:node,head:node};
+ const ctx={localStorage,document,navigator:{},console,location:{search:'',href:'http://local/'},history:{},addEventListener(){},setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){},requestAnimationFrame(){},MutationObserver:function(){this.observe=()=>{}},queueMicrotask(){},URL,URLSearchParams,Date,Math,Image:function(){},Audio:function(){},performance:{now:()=>0}};ctx.window=ctx;
+ vm.runInNewContext(src.slice(0,cut)+`migrateNames107();save();globalThis.__start=()=>{document.getElementById=id=>id==='name'?{value:'テスト馬'}:null;render=()=>{migrate();save()};oldStart()};globalThis.__advance=()=>{background('');save()};globalThis.__retire=()=>{finish('テスト引退');save()};globalThis.__wallet=()=>{wallet110.cash=1234567;wallet110.hg=24;save()};`,ctx,{timeout:6000});
+ return {ctx,localStorage,snapshot:()=>C.capture(localStorage,'uidA')};
+}
+test('1.10.66 exact engine generates a valid 500-horse initial save',()=>{const x=engine(raw),m=x.snapshot();assert.equal(JSON.parse(m[C.ROOT+'-world']).horses.length,500);assert.equal(C.meaningful(m),false);assert.deepEqual(C.parse(C.payload(m,'uidA'),'uidA'),m)});
+test('1.10.66 actual active horse, advancing world, currency and retirement are round-trippable',()=>{const x=engine(raw);x.ctx.__start();x.ctx.__advance();x.ctx.__wallet();let m=x.snapshot();assert.equal(C.summary(m).cash,1234567);assert.deepEqual(C.parse(C.payload(m,'uidA'),'uidA'),m);x.ctx.__retire();m=x.snapshot();assert.equal(C.summary(m).archive,1);assert.deepEqual(C.parse(C.payload(m,'uidA'),'uidA'),m);const next=engine(fs.readFileSync('index.html','utf8'),m);assert.equal(C.summary(next.snapshot()).cash,1234567);assert.equal(C.summary(next.snapshot()).archive,1)});

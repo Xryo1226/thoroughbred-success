@@ -10,24 +10,83 @@ function canonical(map){const out=Object.create(null);for(const k of Object.keys
 function capture(storage,uid,all=false){const out=Object.create(null);for(let i=0;i<storage.length;i++){const k=storage.key(i);if(allowed(k,uid,all)){const v=storage.getItem(k);if(v!==null)out[k]=v}}return out}
 function rawKeys(map,uid,all=false){if(!map||typeof map!=='object'||Array.isArray(map))throw Error('保存データの形式が不正です。');const out=Object.create(null);for(const [k,v] of Object.entries(map)){if(!allowed(k,uid,all)||typeof v!=='string')throw Error('対象外の保存項目があります。');out[k]=v}return out}
 function filter(map,uid){const out=Object.create(null);for(const [k,v] of Object.entries(map))if(allowed(k,uid))out[k]=v;return out}
-function payload(map,uid){const data=canonical(rawKeys(map,uid));if(data.length>MAX)throw Error('クラウド保存容量を超えています。端末データはそのままです。');parse(data,uid);return data}
-function parse(data,uid,max=MAX){if(typeof data!=='string'||data.length>max)throw Error('クラウド保存データのサイズまたは形式が不正です。');const p=JSON.parse(data);if(p?.schema!==1)throw Error('未対応の保存形式です。');const keys=rawKeys(p.keys,uid);
- let d,w;try{d=JSON.parse(keys[ROOT]);w=JSON.parse(keys[ROOT+'-world'])}catch{throw Error('育成データまたはワールドデータが読み取れません。')}
- if(!d||!Array.isArray(d.archive)||!Object.hasOwn(d,'s')||(d.s!==null&&(!d.s||!Array.isArray(d.s.stats)||!Array.isArray(d.s.history)||!Array.isArray(d.s.xp)))||!w||!Array.isArray(w.horses))throw Error('育成データの構造が不正です。');
- for(const [k,v] of Object.entries(keys))if(k===ROOT+'-collection104'||k===ROOT+'-daily105'||k===ROOT+'-pending106'||k===ROOT+'-practice105'||k===ROOT+'-legend11010'||k===ROOT+'-dream064'||k===ROOT+'-audio'||k==='ts-profile-style49'||RANK.test(k)){try{JSON.parse(v)}catch{throw Error('保存項目 '+k+' が壊れています。')}}
+// v2 manifest: every slot is present or explicitly absent. v1 was never released.
+const SUFFIX=['world','collection104','daily105','pending106','practice105','legend11010','dream064','audio','tutorial-v16',...Array.from({length:6},(_,i)=>'seen-'+(i+3))];
+const slots=uid=>[ROOT,...SUFFIX.map(x=>ROOT+'-'+x),...COMMON,...(validUid(uid)?['ts-rank-spark01-'+uid,'ts-rank-spark02-'+uid]:[])].sort();
+const obj=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const str=x=>typeof x==='string';
+const num=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max;
+const int=(x,min=0,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+const bool=x=>typeof x==='boolean';
+const arr=(x,fn,n)=>Array.isArray(x)&&(n===undefined||x.length===n)&&x.every(v=>fn(v));
+const opt=(o,k,fn)=>!Object.hasOwn(o,k)||fn(o[k]);
+const fields=(o,f)=>obj(o)&&Object.entries(f).every(([k,fn])=>Object.hasOwn(o,k)&&fn(o[k]));
+const nonempty=x=>str(x)&&x.length>0;
+const stats=x=>arr(x,v=>num(v,0,1000),6);
+const record=x=>fields(x,{age:v=>int(v,2,100),n:nonempty,rank:v=>int(v,1,100),nr:v=>int(v,1,100)})&&x.rank<=x.nr&&opt(x,'p',num)&&opt(x,'w',v=>int(v,1,48))&&opt(x,'full',v=>arr(v,y=>fields(y,{n:str,num:count,frame:count,rank:count,time:str,gap:str})));
+const strings=x=>arr(x,str);
+const count=int;
+const results=x=>arr(x,record);
+const dict=(x,fn)=>obj(x)&&Object.values(x).every(v=>fn(v));
+const horseOptional=h=>opt(h,'best',stats)&&opt(h,'skills',strings)&&opt(h,'rivals',v=>dict(v,x=>fields(x,{n:str,w:count,l:count})&&opt(x,'points',count)))&&opt(h,'combos',v=>dict(v,count))&&opt(h,'peakSnapshot',v=>fields(v,{stats,dist:num,surface:str,style:str,adapt:num,mastery:num,skills:strings}))&&opt(h,'enhance47',v=>arr(v,num,6))&&opt(h,'adapt',num)&&opt(h,'mastery',num)&&opt(h,'surfaceAdapt45',v=>int(v,0,4));
+const horseBase={name:nonempty,age:v=>int(v,2,100),stats,wins:count,gi:count,earn:num,dist:v=>num(v,1,10000),surface:str,growth:str,sex:str};
+function retired(h){return fields(h,{...horseBase,runs:count,history:results,reason:str})&&h.wins<=h.runs&&h.gi<=h.wins&&horseOptional(h)}
+function player(h){return h===null||fields(h,{...horseBase,w:v=>int(v,1,48),caps:stats,xp:v=>arr(v,num,3),history:results,log:strings,skills:strings,energy:v=>num(v,0,1000),health:v=>num(v,0,100),mood:v=>int(v,1,5),style:str,retired:bool,local:bool})&&horseOptional(h)&&opt(h,'rights',strings)&&opt(h,'goalPlan107',v=>v===null||fields(v,{steps:x=>arr(x,obj)}))&&opt(h,'event',v=>v===null||str(v))&&opt(h,'target',v=>v===null||str(v))}
+function npc(h){return fields(h,{id:count,n:nonempty,age:v=>int(v,2,100),sex:str,surface:str,dist:v=>num(v,1,10000),style:str,growth:str,cap:num,t:count,wins:count,gi:count,earn:num,income:num,runs:count,last:v=>num(v,-1000000),h:results,retired:bool})&&h.wins<=h.runs&&h.gi<=h.wins}
+function world(w){return fields(w,{next:count,year:v=>int(v,1),week:v=>int(v,1,48),horses:v=>arr(v,npc)&&v.length>0,news:v=>arr(v,x=>fields(x,{date:str,t:str})),results:v=>arr(v,x=>fields(x,{year:count,n:str,winner:str})),awards:strings})&&w.horses.every(h=>h.id<w.next)&&new Set(w.horses.map(h=>h.id)).size===w.horses.length&&opt(w,'retireQueue114',v=>arr(v,x=>fields(x,{year:count,t:str})))}
+const day=x=>str(x)&&(x===''||/^\d{4}-\d{2}-\d{2}$/.test(x));
+const itemNames=['carrot','feed','fatigue','care','guide','mood','ticket','book','legend','energyUp','useUp'];
+function event(v){return fields(v,{rev:count,materials:x=>arr(x,count,8),stamina:x=>int(x,0,100),anchor:count,lastNow:count,clears:x=>arr(x,y=>arr(y,bool,5),8),last:x=>x===null||fields(x,{type:y=>int(y,0,7),level:y=>int(y,0,4),rank:y=>int(y,1,8),reward:y=>int(y,0,160),name:str,horseIndex:y=>y===null||count(y),double:bool,shown:bool,rows:y=>arr(y,z=>fields(z,{name:str,time:str}))})})}
+function wallet(w){return fields(w,{cash:count,earned:count,spent:count,items:v=>fields(v,Object.fromEntries(itemNames.map(k=>[k,count]))),hg:count,encounterTicket:count,cg:bool,careerPrize46:v=>v===null||count(v),login46:v=>fields(v,{day,count,shownDay:day})&&v.shownDay<=v.day,event47:event})}
+function rank(v){return fields(v,{ratings:x=>dict(x,y=>fields(y,{class:z=>['C3','C2','C1','B2','B1','A2','A1'].includes(z),cp:count,rp:count,runs:count,wins:count,specialWins:count})),trainer:x=>fields(x,{tp:y=>int(y,-Number.MAX_SAFE_INTEGER),runs:count,wins:count}),settled:strings,last:x=>x===null||fields(x,{id:nonempty})&&opt(x,'results',v=>arr(v,y=>fields(y,{uid:str,name:str,place:count})))&&opt(x,'roster',v=>arr(v,y=>fields(y,{uid:str,name:str}))),pending:x=>arr(x,y=>fields(y,{raceId:str,localId:str,name:str}))})&&opt(v,'seenResultId',x=>x===null||str(x))}
+function validate(map,uid){
+ const keys=rawKeys(map,uid),known=slots(uid);if(Object.keys(keys).some(k=>!known.includes(k)))throw Error('未対応の保存項目があります。端末データは維持します。');
+ const check=(k,fn)=>{let v;try{v=JSON.parse(keys[k]);if(fn(v))return}catch{}throw Error('保存項目が欠損または不正です: '+k)};
+ check(ROOT,d=>fields(d,{s:player,archive:v=>arr(v,retired),wallet110:wallet}));check(ROOT+'-world',world);
+ for(const k of Object.keys(keys)){if(k===ROOT||k===ROOT+'-world')continue;const x=k.slice(ROOT.length+1);
+  if(k==='ts-registration-confirmed28'||x==='tutorial-v16'||x.startsWith('seen-')){if(keys[k]!=='1')throw Error('フラグが不正です: '+k);continue}
+  if(k==='ts-profile-style49'){check(k,v=>fields(v,{icon:z=>['default','horse','aoi','mini'].includes(z),comment:str}));continue}
+  if(COMMON.has(k)){if(!str(keys[k]))throw Error('文字列が不正です');continue}
+  if(RANK.test(k)){check(k,rank);continue}
+  const checks={
+   collection104:v=>dict(v,y=>fields(y,{name:str,runs:count,wins:count,gi:count,earn:num,reason:str,best:strings})),
+   daily105:v=>Object.keys(v||{}).every(x=>/^\d+$/.test(x))&&dict(v,bool),
+   pending106:v=>arr(v,y=>int(y,0,100)),practice105:v=>fields(v,{horse:player,world}),
+   legend11010:v=>dict(v,y=>fields(y,{seen:count,wins:count,records:z=>arr(z,q=>fields(q,{horse:str,year:count,age:count,rank:b=>b===null||int(b,1,100),skill:b=>b===null||str(b)}))})),
+   dream064:v=>arr(v,y=>fields(y,{surface:str,dist:num,venue:str,results:z=>arr(z,q=>fields(q,{name:str,id:b=>str(b)||count(b),num:count,frame:count,style:str}))})),
+   audio:v=>fields(v,{bgm:y=>num(y,0,100),se:y=>num(y,0,100)})
+  };if(!checks[x])throw Error('未対応の保存項目: '+k);check(k,checks[x]);
+ }
+ const main=JSON.parse(keys[ROOT]),practice=keys[ROOT+'-practice105'];if(main.s?.practice&&!practice)throw Error('練習中の退避データが欠損しています。');if(practice&&!main.s?.practice)throw Error('練習退避と育成中のデータが一致しません。');
  return keys;
 }
-function applyMap(storage,map,uid,all=false){const desired=rawKeys(map,uid,all),before=capture(storage,uid,all);for(const k of Object.keys(before))if(!Object.hasOwn(desired,k))storage.removeItem(k);for(const [k,v] of Object.entries(desired))if(storage.getItem(k)!==v)storage.setItem(k,v);if(canonical(capture(storage,uid,all))!==canonical(desired))throw Error('保存の読み戻し確認に失敗しました。')}
+function payload(map,uid,max=MAX){const keys=validate(map,uid),ordered=JSON.parse(canonical(keys)).keys,absent=slots(uid).filter(k=>!Object.hasOwn(keys,k));const data=JSON.stringify({schema:2,version:'1.10.67',uid,keys:ordered,absent});if(data.length>max)throw Error('クラウド保存容量を超えています。端末データはそのままです。');return data}
+function parse(data,uid,max=MAX){if(typeof data!=='string'||data.length>max)throw Error('保存データのサイズまたは形式が不正です。');const p=JSON.parse(data);if(p?.schema!==2||p.version!=='1.10.67'||p.uid!==uid)throw Error('未対応の保存形式またはアカウントです。');const keys=validate(p.keys,uid);if(JSON.stringify(p.absent)!==JSON.stringify(slots(uid).filter(k=>!Object.hasOwn(keys,k))))throw Error('保存項目の完全性確認に失敗しました。');return keys}
+function fullManifest(map,uid){const keys=rawKeys(map,uid,true);return {present:Object.keys(keys).sort(),absent:slots(uid).filter(k=>!Object.hasOwn(keys,k))}}
+async function verifyFull(d){const keys=rawKeys(d.keys,d.uid,true);if(d.format!=='ts-full-backup2'||JSON.stringify(d.manifest)!==JSON.stringify(fullManifest(keys,d.uid))||d.digest!==await sha(JSON.stringify({uid:d.uid,manifest:d.manifest,keys:JSON.parse(canonical(keys)).keys})))throw Error('バックアップファイルの完全性を確認できません。');return keys}
+function unboundInitial(d,entry,marker,history,uid){if(d?.uid!==null||!entry||entry.id!==marker||d.sourceId!==marker||entry.kind!=='local')throw Error('このブラウザの初回保護記録を確認できません。');const saved=JSON.parse(entry.body),all=rawKeys(d.keys,uid,true);if(saved.uid!==null||canonical(saved.keys)!==canonical(all))throw Error('初回保護記録とファイルが一致しません。');if(history.some(x=>x.kind==='journal'&&x.at>=entry.at&&(()=>{const r=JSON.parse(x.body);return r.fromUid!==r.toUid})()))throw Error('初回保護後にアカウントが変更されています。');if(Object.keys(all).some(k=>RANK.test(k)&&!allowed(k,uid)))throw Error('別UIDのランキングを含む初回バックアップです。');return validate(filter(all,uid),uid)}
+function restorePlan(before,target,fromUid,toUid,{partial=false}={}){
+ const desired=validate(target,toUid),remove=[];
+ for(const k of Object.keys(before)){if(!allowed(k,toUid)||Object.hasOwn(desired,k))continue;
+ // Unknown or existing target-UID progress cannot be discarded, even if a manifest claims absence.
+ if(!slots(toUid).includes(k)||RANK.test(k)||fromUid===toUid||partial)throw Error('既存項目が復元データにありません: '+k+'。元データは保持します。');
+ remove.push(k);
+ }return {desired,remove};
+}
+function applyMap(storage,map,uid,all=false,remove=[]){const desired=rawKeys(map,uid,all);for(const k of remove)if(!allowed(k,uid,all)||Object.hasOwn(desired,k))throw Error('削除対象が不正です。');for(const [k,v] of Object.entries(desired))if(storage.getItem(k)!==v)storage.setItem(k,v);for(const k of remove)storage.removeItem(k);for(const [k,v] of Object.entries(desired))if(storage.getItem(k)!==v)throw Error('保存の読み戻し確認に失敗しました。');for(const k of remove)if(storage.getItem(k)!==null)throw Error('削除の確認に失敗しました。')}
 function summary(map){let d={},w={};try{d=JSON.parse(map[ROOT]||'{}')||{};w=JSON.parse(map[ROOT+'-world']||'{}')||{}}catch{}return {name:map['ts-trainer-name26']||'未登録',horse:d.s?.name||'なし',archive:Array.isArray(d.archive)?d.archive.length:0,cash:d.wallet110?.cash??null,gems:d.wallet110?.hg??null,year:w.year??null,week:w.week??null}}
-function meaningful(map){const s=summary(map);return s.name!=='未登録'||s.horse!=='なし'||s.archive>0||Object.keys(map).some(k=>RANK.test(k))}
-function readHead(head,uid){if(head===null)return null;if(!head||!Number.isSafeInteger(head.revision)||head.revision<1||!Number.isFinite(head.updatedAt))throw Error('クラウド側の保存履歴が不正です。');parse(head.payload,uid);
- if(head.revision>1){if(!head.previous||head.previous.revision!==head.revision-1||!Number.isFinite(head.previous.updatedAt))throw Error('クラウドの直前履歴を確認できません。');parse(head.previous.payload,uid)}
- return head}
+function meaningful(map){
+ try{const d=JSON.parse(map[ROOT]||'null'),w=JSON.parse(map[ROOT+'-world']||'null');if(d){if(!wallet(d.wallet110)||!Array.isArray(d.archive)||d.s!==null||d.archive.length)return true;const x=d.wallet110,e=x.event47;if(x.cash!==100||x.earned||x.spent||x.hg||x.encounterTicket||x.cg||x.careerPrize46||x.login46.count||Object.values(x.items).some(Boolean)||e.materials.some(Boolean)||e.clears.some(r=>r.some(Boolean))||e.last||e.stamina!==100)return true}if(w&&(!world(w)||w.year!==1||w.week!==21||w.news.length||w.results.length||w.awards.length||w.horses.some(h=>h.runs)))return true;
+ for(const [k,v] of Object.entries(map)){if([ROOT,ROOT+'-world','ts-trainer-name26','ts-registration-confirmed28','ts-rank-spark-name',ROOT+'-audio'].includes(k))continue;if(RANK.test(k))return true;if([ROOT+'-collection104',ROOT+'-daily105',ROOT+'-pending106',ROOT+'-legend11010',ROOT+'-dream064'].includes(k)){const x=JSON.parse(v);if(!x||typeof x!=='object'||Object.keys(x).length)return true;continue}return true}return false
+ }catch{return true}
+}
+function readHead(head,uid){if(head===null)return null;if(!head||!Number.isSafeInteger(head.revision)||head.revision<1||!Number.isFinite(head.updatedAt))throw Error('クラウド側の保存履歴が不正です。');parse(head.payload,uid);const out={revision:head.revision,payload:head.payload,updatedAt:head.updatedAt};
+ if(head.revision>1||Object.hasOwn(head,'previous')){try{const p=head.previous;if(!p||p.revision!==head.revision-1||!Number.isFinite(p.updatedAt))throw Error();parse(p.payload,uid);out.previous=p}catch{out.previous=null;out.previousInvalid=true;out.previousRaw=head.previous??null}}return out}
 function nextHead(current,expected,payloadValue,stamp){const revision=current?.revision||0;if(revision!==expected)return undefined;const out={revision:revision+1,payload:payloadValue,updatedAt:stamp};if(current)out.previous={revision:current.revision,payload:current.payload,updatedAt:current.updatedAt};return out}
 function meta(storage){try{const m=JSON.parse(storage.getItem(META));return validUid(m?.uid)&&Number.isSafeInteger(m.revision)&&m.revision>0&&/^[a-f0-9]{64}$/.test(m.hash)?m:null}catch{return null}}
 function metaRaw(uid,revision,hash){if(!validUid(uid)||!Number.isSafeInteger(revision)||revision<1||!/^[a-f0-9]{64}$/.test(hash))throw Error('同期情報が不正です。');return JSON.stringify({uid,revision,hash})}
 function setMeta(storage,value){if(value===null)storage.removeItem(META);else storage.setItem(META,value);if(storage.getItem(META)!==value)throw Error('同期情報の保存を確認できません。')}
-function recoveryDirection(record,currentUid){if(currentUid===record.fromUid)return 'rollback';if(record.fromUid!==record.toUid&&currentUid===record.toUid)return 'finish';throw Error('ログイン先を確認できないため、復旧を停止しました。')}
+function recoveryDirection(record,currentUid){if(!validUid(currentUid)&&currentUid!==null)throw Error('認証未確認のため復旧を停止しました。');if(currentUid===record.fromUid)return 'rollback';if(record.fromUid!==record.toUid&&currentUid===record.toUid)return 'finish';throw Error('ログイン先を確認できないため、復旧を停止しました。')}
 async function sha(data){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
-return {ROOT,META,JOURNAL,LOCK,MAX,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
+return {ROOT,META,JOURNAL,LOCK,MAX,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,validate,slots,fullManifest,verifyFull,unboundInitial,restorePlan,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
 });

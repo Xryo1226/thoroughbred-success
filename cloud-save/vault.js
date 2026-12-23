@@ -6,15 +6,17 @@ async function tx(mode,fn){const db=await open();try{return await new Promise((r
 const get=id=>tx('readonly',s=>s.get(id)), list=()=>tx('readonly',s=>s.getAll());
 async function add(kind,body){const id=Date.now()+'-'+crypto.randomUUID(),record={id,kind,at:new Date().toISOString(),body:JSON.stringify(body)};await tx('readwrite',s=>s.add(record));const check=await get(id);if(check?.body!==record.body||check.kind!==kind)throw Error('バックアップの読み戻し確認に失敗しました。');return id}
 async function backup(storage,uid,reason){return add('local',{uid,reason,keys:C.capture(storage,uid,true),meta:storage.getItem(C.META)})}
-async function journal(storage,fromUid,toUid,target,nextMeta,expectedBefore){if(storage.getItem(C.JOURNAL))throw Error('先に未完了の復旧を行ってください。');const before=C.capture(storage,fromUid,true);
- if(expectedBefore&&C.canonical(before)!==expectedBefore)throw Error('保存内容が変更されました。やり直してください。'); const record={fromUid,toUid,before, target:C.rawKeys(target,toUid),previousMeta:storage.getItem(C.META),nextMeta};
+async function journal(storage,fromUid,toUid,target,nextMeta,expectedBefore){if((fromUid!==null&&!C.validUid(fromUid))||(toUid!==null&&!C.validUid(toUid)))throw Error('認証未確認です。');if(storage.getItem(C.JOURNAL))throw Error('先に未完了の復旧を行ってください。');const before=C.capture(storage,fromUid,true);
+ if(expectedBefore&&C.canonical(before)!==expectedBefore)throw Error('保存内容が変更されました。やり直してください。');
+ const plan=C.restorePlan(before,target,fromUid,toUid);const record={version:2,fromUid,toUid,before,target:plan.desired,remove:plan.remove,previousMeta:storage.getItem(C.META),nextMeta};
  const id=await add('journal',record);
- if(C.canonical(C.capture(storage,fromUid,true))!==C.canonical(before)||storage.getItem(C.META)!==record.previousMeta)throw Error('別の画面で変更されました。データは変更していません。');
+ if(storage.getItem(C.JOURNAL)||C.canonical(C.capture(storage,fromUid,true))!==C.canonical(before)||storage.getItem(C.META)!==record.previousMeta)throw Error('別の画面で変更されました。データは変更していません。');
  storage.setItem(C.JOURNAL,id);if(storage.getItem(C.JOURNAL)!==id)throw Error('復旧マーカーを保存できません。');return {id,record};
 }
-function finish(storage,id,record){if(storage.getItem(C.JOURNAL)!==id)throw Error('復旧マーカーが一致しません。');C.applyMap(storage,record.target,record.toUid);C.setMeta(storage,record.nextMeta);storage.removeItem(C.JOURNAL)}
-async function recovery(storage,currentUid){const id=storage.getItem(C.JOURNAL);if(!id)return 'none';const entry=await get(id);if(!entry||entry.kind!=='journal')throw Error('復旧記録が見つかりません。元の端末データを確認してください。');const r=JSON.parse(entry.body),direction=C.recoveryDirection(r,currentUid);
- if(direction==='finish')finish(storage,id,r);else{C.applyMap(storage,r.before,r.fromUid,true);C.setMeta(storage,r.previousMeta);storage.removeItem(C.JOURNAL)}return direction;
+function verified(readUid,expected){if(typeof readUid!=='function'||readUid()!==expected)throw Error('実際のアカウントと復旧先が一致しないため停止しました。')}
+function finish(storage,id,record,readUid){verified(readUid,record.toUid);if(storage.getItem(C.JOURNAL)!==id||record.version!==2)throw Error('復旧マーカーまたは移行形式が一致しません。');const plan=C.restorePlan(record.before,record.target,record.fromUid,record.toUid);if(JSON.stringify(plan.remove)!==JSON.stringify(record.remove))throw Error('削除計画が不正です。');C.applyMap(storage,plan.desired,record.toUid,false,plan.remove);verified(readUid,record.toUid);C.setMeta(storage,record.nextMeta);storage.removeItem(C.JOURNAL)}
+async function recovery(storage,readUid){const id=storage.getItem(C.JOURNAL);if(!id)return 'none';const entry=await get(id);if(!entry||entry.kind!=='journal')throw Error('復旧記録が見つかりません。元の端末データを確認してください。');const r=JSON.parse(entry.body);if(typeof readUid!=='function')throw Error('実際の認証を確認できないため停止しました。');const uid=readUid(),direction=C.recoveryDirection(r,uid);
+ if(direction==='finish')finish(storage,id,r,readUid);else{verified(readUid,r.fromUid);if(storage.getItem(C.JOURNAL)!==id)throw Error('復旧記録が変更されました。');const before=C.rawKeys(r.before,r.fromUid,true),introduced=Object.keys(r.target||{}).filter(k=>!Object.hasOwn(before,k));C.applyMap(storage,before,r.fromUid,true,introduced);verified(readUid,r.fromUid);C.setMeta(storage,r.previousMeta);storage.removeItem(C.JOURNAL)}return direction;
 }
 root.TSCloudVault={add,get,list,backup,journal,finish,recovery};
 })(globalThis);
