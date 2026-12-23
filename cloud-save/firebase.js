@@ -7,7 +7,7 @@ let modules;
 async function connect(name='friend25',temporary=false){if(!modules)modules=Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]).catch(e=>{modules=null;throw e});
  const [a,b,c]=await modules,app=a.getApps().find(x=>x.name===name)||a.initializeApp(cfg,name),auth=b.getAuth(app);await auth.authStateReady();if(temporary)await b.setPersistence(auth,b.inMemoryPersistence);const db=c.getDatabase(app);return {a,b,c,app,auth,db};
 }
-// Spark phase: a fresh, authenticated RTDB read, never a callable or cached permission result.
+// A fresh, authenticated RTDB read, never a callable or cached permission result.
 async function assertEmptyAnonymous(f){
  const user=f.auth.currentUser,uid=user?.uid;
  const denied=()=>Error('現在の匿名IDに記録があるか、安全に確認できません。今のIDを維持して登録してください。');
@@ -23,11 +23,11 @@ async function assertEmptyAnonymous(f){
    if(r.status!==200)throw denied();const value=await r.json();check();return value;
   };
   // This deliberately nonexistent path is readable only if the owner has no direct
-  // rank/social/cloud records and the new server's databases are absent. Not a writable flag.
+  // rank/social/cloud records for this UID (including the new server). Not a writable flag.
   const checks=await Promise.all([
    read('tsCloudSave1/'+uid+'/anonymousTransferCheck'),
    read('profiles26/'+uid),read('publicProfiles41/'+uid),
-   ...['tsRankSpark01','tsRankSpark02'].map(p=>read(p+'/horseRanks','ownerUid')),
+   ...['tsRankSpark01','tsRankSpark02','tsRankAuthority67'].map(p=>read(p+'/horseRanks','ownerUid')),
    ...['from','to'].map(field=>read('friendRequests41',field))
   ]);
   check();const [proof,profile,pub,...records]=checks,object=x=>x&&typeof x==='object'&&!Array.isArray(x);
