@@ -1,0 +1,27 @@
+'use strict';
+// Chromium real localStorage, IDB, Web Locks, real game. No external traffic.
+const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),C=require('../core.js');
+const root=path.resolve(__dirname,'../..');
+const server=http.createServer((req,res)=>{const url=new URL(req.url,'http://localhost'),p=path.join(root,url.pathname==='/'?'index.html':url.pathname);if(!p.startsWith(root+'/')||!fs.existsSync(p)||!fs.statSync(p).isFile()){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':p.endsWith('.html')?'text/html; charset=utf-8':p.endsWith('.js')?'application/javascript; charset=utf-8':'application/octet-stream'});fs.createReadStream(p).pipe(res)});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+server.address().port;let br;try{
+ br=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ async function context(){const ctx=await br.newContext({serviceWorkers:'block',viewport:{width:390,height:844},isMobile:true,hasTouch:true});await ctx.route('**/*',r=>new URL(r.request().url()).origin!==origin?r.abort():r.continue());return ctx}
+ async function ready(p){await p.locator('#titleScreen').waitFor({timeout:15000});await p.evaluate(()=>TSCloudRuntime.flush());}
+ const ctx0=await context(),p0=await ctx0.newPage();await p0.goto(origin+'/');await ready(p0);
+ const seed=await p0.evaluate(async()=>{const s=TSCloudRuntime.gameStorage(),C=TSCloudCore,d=JSON.parse(s.getItem(C.ROOT));d.wallet110.cash=1234567;d.wallet110.hg=24;s.setItem(C.ROOT,JSON.stringify(d));await s.flush();return C.capture(s,null,true)});
+ assert.equal(JSON.parse(seed[C.ROOT+'-world']).horses.length,500);assert.equal(C.summary(seed).cash,1234567);await ctx0.close();console.log('PASS fresh game, 500-horse world in real IndexedDB');
+ const ctx=await context(),p=await ctx.newPage();
+ await p.route(origin+'/seed',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>isolated seed</title>'}));await p.goto(origin+'/seed');
+ const fill=await p.evaluate(seed=>{for(const [k,v] of Object.entries(seed))localStorage.setItem(k,v);let n=0;try{for(;;){localStorage.setItem('test-pad-'+n,'x'.repeat(100000));n++}}catch{}let q=false;try{localStorage.setItem('duplicate-test',seed['thoroughbred-success-1-world'])}catch(e){q=e.name==='QuotaExceededError'}return {n,q}},seed);
+ assert.ok(fill.n>0);assert.ok(fill.q,'real LocalStorage quota must fail on duplicate');await p.goto(origin+'/');await ready(p);
+ const actual=await p.evaluate(async()=>({raw:TSCloudCore.capture(localStorage,null,true),live:TSCloudCore.capture(await TSCloudVault.readNamespace(localStorage),null,true)}));
+ assert.deepEqual(actual.raw,seed);assert.equal(C.summary(actual.live).cash,1234567);assert.equal(C.summary(actual.live).gems,24);
+ await p.evaluate(async()=>{const s=TSCloudRuntime.gameStorage(),C=TSCloudCore,d=JSON.parse(s.getItem(C.ROOT));d.wallet110.cash+=500;s.setItem(C.ROOT,JSON.stringify(d));await s.flush()});
+ await p.reload();await ready(p);const again=await p.evaluate(()=>({raw:TSCloudCore.capture(localStorage,null,true),live:TSCloudCore.capture(TSCloudRuntime.gameStorage(),null,true)}));assert.deepEqual(again.raw,seed);assert.equal(C.summary(again.live).cash,1235067);
+ console.log('PASS real quota exceeded, boot succeeds, save+reload persists, original byte exact');await ctx.close();
+ // Previous v67 generation with progressed data distinct from original
+ const ctx2=await context(),p2=await ctx2.newPage();await p2.route(origin+'/seed',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><title>isolated seed</title>'}));await p2.goto(origin+'/seed');
+ const old=await p2.evaluate(async seed=>{for(const [k,v] of Object.entries(seed))localStorage.setItem(k,v);const root='thoroughbred-success-1',id=Date.now()+'-'+crypto.randomUUID(),prefix='ts-cloud-protected67:'+id+':',next={...seed},d=JSON.parse(next[root]);d.wallet110.cash=9876543;next[root]=JSON.stringify(d);for(const [k,v] of Object.entries(next))localStorage.setItem(prefix+k,v);localStorage.setItem(prefix+'ts-cloud-initialBackup1',id);localStorage.setItem(prefix+'ts-cloud-boot67','started');localStorage.setItem('ts-cloud-protected67-active',id);const db=await new Promise((res,rej)=>{const q=indexedDB.open('ts-cloud-vault1',1);q.onupgradeneeded=()=>q.result.createObjectStore('snapshots',{keyPath:'id'});q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});await new Promise((res,rej)=>{const t=db.transaction('snapshots','readwrite');t.objectStore('snapshots').add({id,kind:'local',at:new Date().toISOString(),body:JSON.stringify({uid:null,keys:seed,meta:null})});t.oncomplete=res;t.onerror=()=>rej(t.error)});db.close();return {next,id,prefix}},seed);
+ await p2.goto(origin+'/');await ready(p2);const moved=await p2.evaluate(async old=>({raw:TSCloudCore.capture(localStorage,null,true),prior:TSCloudCore.capture(TSCloudCore.namespace(localStorage,old.id),null,true),live:TSCloudCore.capture(await TSCloudVault.readNamespace(localStorage),null,true),snap:await TSCloudVault.get(old.id)}),old);assert.deepEqual(moved.raw,seed);assert.deepEqual(moved.prior,old.next);assert.equal(C.summary(moved.live).cash,9876543);assert.ok(moved.snap);
+ console.log('PASS v67 active generation and original preserved, IDB v1 backups retained');await ctx2.close();
+ }finally{await br?.close();server.close()}})().catch(e=>{console.error(e);process.exitCode=1});

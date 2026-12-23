@@ -1,5 +1,5 @@
 (()=>{'use strict';
-window.TSCloudRankClientVersion=5;
+window.TSCloudRankClientVersion=6;
 const $=id=>document.getElementById(id),S=window.TSSparkCore,E=window.TSSparkEngine,
  cfg={apiKey:'AIzaSyDxC0AeZy-Xr6Bt5EACOXyKCt3FVn5mDXg',authDomain:'thoroughbred-success.firebaseapp.com',projectId:'thoroughbred-success',appId:'1:134056285048:web:cdc0f90116e27a99262e8d',databaseURL:'https://thoroughbred-success-default-rtdb.asia-southeast1.firebasedatabase.app/'};
 let uid='',trainerName='',service=null,connected=false,offset=0,offsetReady=false,initPromise=null,opened=false;
@@ -39,17 +39,17 @@ function source(){
 let tsCloudLockPromise,tsRankStorage=null;
 function tsCloudRaceLock(){
  if(tsCloudLockPromise)return tsCloudLockPromise;
- if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==5)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
+ if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==6)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
  if(!navigator.locks)return Promise.reject(Error('安全な保存用の排他機能が利用できません。'));
  tsCloudLockPromise=new Promise((resolve,reject)=>{
   navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
    if(!lock)throw Error('別のTS競馬画面が開いています。閉じてから再試行してください。');
-   await import('../cloud-save/core.js?v=5');await import('../cloud-save/vault.js?v=5');
+   await import('../cloud-save/core.js?v=6');await import('../cloud-save/vault.js?v=6');
    const C=window.TSCloudCore,V=window.TSCloudVault;
-   if(C?.apiVersion!==5||V?.apiVersion!==5||!window.localStorage.getItem(C.ACTIVE))throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
-   const store=await V.ensureNamespace(window.localStorage);let live=true;tsRankStorage=Object.assign(Object.create(store),{setItem(k,v){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.setItem(k,v)},removeItem(k){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.removeItem(k)}});
+   if(C?.apiVersion!==6||V?.apiVersion!==6)throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
+   if(!(await V.readNamespace(window.localStorage)).isIDB)throw Error('ゲーム本体を先に起動してください。');const store=await V.ensureNamespace(window.localStorage);let live=true;tsRankStorage=Object.assign(Object.create(store),{setItem(k,v){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.setItem(k,v)},removeItem(k){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.removeItem(k)}});
    if(tsRankStorage.getItem(C.JOURNAL))throw Error('先にセーブ管理でデータ移行を復旧してください。');
-   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',()=>{live=false;release()},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
+   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',()=>{live=false;store.close().catch(()=>{}).finally(release)},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
   }).catch(e=>{tsCloudLockPromise=null;reject(e)});
  });return tsCloudLockPromise;
 }
@@ -72,7 +72,7 @@ async function setup(){
  let generation=null;
  const call=async(op,choice={})=>{if(auth.currentUser?.uid!==uid)throw Error('認証先が変更されました。');const response=(await invoke({protocol:5,op,generation,choice,source:source(),trainerName,legacyProgress})).data;if(auth.currentUser?.uid!==uid||!Number.isSafeInteger(response?.generation)||generation!==null&&response.generation!==generation)throw Error('ランキングの認証・更新世代が変更されました。再接続してください。');generation=response.generation;return response.result};
  // No fallback to client-written scores when the trusted backend is unavailable.
- await call('State');service={call};
+ await tsRankStorage.flush?.();await call('State');service={call};
  $('horses').textContent=source().length+'頭を選択できます（テスト馬6頭を含む）。';
  message('保護された全国戦サーバーに接続しました');$('retry').hidden=true;
  if(n){$('nameForm').hidden=true;openWithName(n)}else{window.tsRankLoading(false);$('setupCard').hidden=false;$('nameForm').hidden=false;$('go').disabled=false}
