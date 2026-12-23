@@ -1,0 +1,22 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),C=require('../core.js'),F=require('./fixtures.cjs');
+const source=fs.readFileSync(require.resolve('../ui.js'),'utf8');
+function node(){return {textContent:'',style:{},hidden:false,disabled:false,value:'',children:[],classList:{toggle(){}},append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x},click(){return this.onclick?.()}}}
+async function harness({online=false,accept=true,uid='uidA'}={}){
+ const original=F.fresh(1234567),s=F.storage(original),nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)},rows=new Map();let seq=0,journals=0,confirmations=0;
+ const f={auth:{currentUser:{uid,isAnonymous:false,email:'mock@example.invalid'}}};
+ const api={connect:async()=>{if(!online)throw Error('offline');return f},mainUid:x=>x.auth.currentUser?.uid||null};
+ const v={list:async()=>[...rows.values()],get:async id=>rows.get(id),add:async(kind,body)=>{const id='record-'+(++seq);rows.set(id,{kind,id,at:'2026-12-23T00:00:00.000Z',body:JSON.stringify(body)});return id},
+ journal:async(s,fromUid,toUid,target,nextMeta,expected)=>{journals++;assert.equal(C.canonical(C.capture(s,fromUid,true)),expected);const before=C.capture(s,fromUid,true),p=C.restorePlan(before,target,fromUid,toUid,{explicitDeletes:C.explicitDeletes(before,target)});return{id:'j',record:{fromUid,toUid,before,target:p.desired,remove:p.remove,nextMeta}}},
+ finish:(s,id,r,actual)=>{assert.equal(actual(),r.toUid);C.applyMap(s,r.target,r.toUid,false,r.remove);C.setMeta(s,r.nextMeta)}};
+ const ctx={TSCloudCore:C,TSCloudVault:v,TSCloudFirebase:api,document:{getElementById:$,querySelectorAll:()=>[...nodes.values()],createElement:node},localStorage:s,navigator:{locks:{request:(_n,_o,fn)=>fn({})}},addEventListener(){},confirm:()=>{confirmations++;return accept},setTimeout,clearTimeout,Date,console,Blob,URL};
+ vm.runInNewContext(source,ctx);await new Promise(setImmediate);
+ const target=F.fresh(999999),manifest=C.fullManifest(target,uid),backup={format:'ts-full-backup2',uid,keys:target,manifest,digest:await C.sha(JSON.stringify({uid,manifest,keys:JSON.parse(C.canonical(target)).keys}))};
+ const raw=JSON.stringify(backup);$('file').files=[{size:raw.length,text:async()=>raw}];
+ return {s,$,rows,original,raw,target,backup,f,connect:()=>online=true,setAccept:v=>accept=v,journals:()=>journals,confirmations:()=>confirmations};
+}
+test('offline with unavailable auth stages file in vault, never touches current save or journal',async()=>{const h=await harness();await h.$('restoreFile').click();await new Promise(setImmediate);assert.match(h.$('status').textContent,/復元ファイルを端末内に保護/);assert.equal(h.journals(),0);assert.deepEqual({...C.capture(h.s,'uidA',true)},h.original);const e=[...h.rows.values()][0];assert.equal(e.kind,'staged');assert.equal(JSON.parse(e.body).raw,h.raw);});
+test('offline user cancels staging, all data and backup history remain unchanged',async()=>{const h=await harness({accept:false});await h.$('restoreFile').click();assert.equal(h.rows.size,0);assert.equal(h.journals(),0);assert.deepEqual({...C.capture(h.s,'uidA',true)},h.original);});
+test('staged data only applies after reconnect and explicit user confirmation',async()=>{const h=await harness();await h.$('restoreFile').click();await new Promise(setImmediate);const b=h.$('backups').children.find(x=>x.textContent.includes('復元待ちファイルを確認'));assert.ok(b);h.connect();h.setAccept(false);await b.click();assert.equal(h.journals(),0);assert.deepEqual({...C.capture(h.s,'uidA',true)},h.original);h.setAccept(true);await b.click();assert.equal(h.journals(),1);assert.equal(C.summary(C.capture(h.s,'uidA')).cash,999999);});
+test('staged data is refused if actual UID differs at reconnect',async()=>{const h=await harness();await h.$('restoreFile').click();await new Promise(setImmediate);const b=h.$('backups').children.find(x=>x.textContent.includes('復元待ちファイルを確認'));h.connect();h.f.auth.currentUser.uid='uidB';await b.click();assert.equal(h.journals(),0);assert.deepEqual({...C.capture(h.s,'uidB',true)},h.original);});
+test('cached verified auth permits local restore without contacting cloud',async()=>{const h=await harness({online:true});await h.$('restoreFile').click();assert.equal(h.journals(),1);assert.equal(C.summary(C.capture(h.s,'uidA')).cash,999999);assert.equal(h.s.getItem(C.META),null);});
