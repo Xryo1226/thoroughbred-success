@@ -19,8 +19,10 @@ test('photo finish uses a shared replay clock, never recalculates results',()=>{
  a.equal(V.photo([{time:10},{time:11}],2000),null);
 });
 test('archive combos are persisted and bounded rather than discarded',()=>{
- const s=fs.readFileSync(require.resolve('../spark2-client.js'),'utf8'),stub={window:{TSSparkCore:{hash32:()=>1},TSSparkEngine:E},document:{getElementById:()=>({})},localStorage:{getItem:()=>JSON.stringify({archive:[{name:'愛馬',stats:Array(6).fill(90),surface:'芝',dist:1600,style:'先行',combos:{'0':12,'3':105,'42':99,'bad':4}}]})}};
- vm.runInNewContext(s.replace("$('retry').onclick=start;start();","$('retry').onclick=start;window.testSource=source;"),stub);
+ const s=fs.readFileSync(require.resolve('../spark2-client.js'),'utf8'),C=require('../../cloud-save/core.js'),{storage}=require('../../cloud-save/tests/fixtures.cjs'),id='1-00000000-0000-0000-0000-000000000000',raw=storage({[C.ACTIVE]:id,[C.ROOT]:'{"archive":[]}'}),protectedStorage=C.namespace(raw);
+ protectedStorage.setItem(C.ROOT,JSON.stringify({archive:[{name:'愛馬',stats:Array(6).fill(90),surface:'芝',dist:1600,style:'先行',combos:{'0':12,'3':105,'42':99,'bad':4}}]}));
+ const stub={window:{TSSparkCore:{hash32:()=>1},TSSparkEngine:E},document:{getElementById:()=>({})},protectedStorage};
+ vm.runInNewContext(s.replace("$('retry').onclick=start;start();","$('retry').onclick=start;tsRankStorage=protectedStorage;window.testSource=source;"),stub);
  const h=stub.window.testSource()[0];a.deepEqual(JSON.parse(JSON.stringify(h.snapshot.combos)),{'0':12,'3':100});
 });
 test('presentation adapter uses actual renderer interface, shows all owned horses and restores game DOM',()=>{
@@ -84,15 +86,17 @@ test('SVG background reuses four paths, ignores camera zoom jumps, and only move
  a.equal(infoDue(node,0,''),true);a.equal(infoDue(node,16,''),false);a.equal(infoDue(node,45,''),true);a.equal(infoDue(node,46,'slow'),true);
 });
 test('existing main trainer name is preferred, legacy nickname remains a fallback, and only first entry needs input',async()=>{
- const s=fs.readFileSync(require.resolve('../spark2-client.js'),'utf8'),values={'ts-trainer-name26':'本編名','ts-rank-spark-name':'旧全国名'},elements=new Map(),store={getItem:k=>values[k]||null,setItem:(k,v)=>values[k]=v};let opens=0,reads=0;
- const stub={window:{TSSparkCore:{},TSSparkEngine:E,tsRankOpen(){opens++}},document:{getElementById(id){if(!elements.has(id))elements.set(id,{});return elements.get(id)}},localStorage:store};
- vm.runInNewContext(s.replace("$('retry').onclick=start;start();","$('retry').onclick=start;Object.assign(window,{resolveName,openWithName,validName});"),stub);
+ const s=fs.readFileSync(require.resolve('../spark2-client.js'),'utf8'),C=require('../../cloud-save/core.js'),{storage}=require('../../cloud-save/tests/fixtures.cjs'),id='1-00000000-0000-0000-0000-000000000000',raw=storage({[C.ACTIVE]:id,'ts-trainer-name26':'旧版名'}),store=C.namespace(raw),elements=new Map();
+ store.setItem('ts-trainer-name26','本編名');store.setItem('ts-rank-spark-name','旧全国名');
+ const values=new Proxy({},{get:(_o,k)=>store.getItem(k),deleteProperty:(_o,k)=>{store.removeItem(k);return true}});let opens=0,reads=0;
+ const stub={window:{TSSparkCore:{},TSSparkEngine:E,tsRankOpen(){opens++}},document:{getElementById(id){if(!elements.has(id))elements.set(id,{});return elements.get(id)}},protectedStorage:store};
+ vm.runInNewContext(s.replace("$('retry').onclick=start;start();","$('retry').onclick=start;tsRankStorage=protectedStorage;Object.assign(window,{resolveName,openWithName,validName});"),stub);
  const get=async()=>{reads++;return '登録プロフィール'};
  a.equal(await stub.window.resolveName(store,get),'本編名');a.equal(reads,0);
  delete values['ts-trainer-name26'];a.equal(await stub.window.resolveName(store,get),'登録プロフィール');a.equal(reads,1);
  a.equal(await stub.window.resolveName(store,async()=>{throw Error('connection')}),'旧全国名');
  delete values['ts-rank-spark-name'];a.equal(await stub.window.resolveName(store,async()=>null),'');
- a.equal(stub.window.validName('a'),'');stub.window.openWithName('初回名',true);stub.window.openWithName('初回名',true);a.equal(opens,1);a.equal(values['ts-trainer-name26'],'初回名');a.equal(values['ts-rank-spark-name'],'初回名');
+ a.equal(stub.window.validName('a'),'');stub.window.openWithName('初回名',true);stub.window.openWithName('初回名',true);a.equal(opens,1);a.equal(values['ts-trainer-name26'],'初回名');a.equal(values['ts-rank-spark-name'],'初回名');a.equal(raw.getItem('ts-trainer-name26'),'旧版名');
 });
 test('national canvas keeps the exact main geometry and caches numbered horse sprites across frames',()=>{
  const renderer=require('../spark2-canvas.js');let canvases=0,draws=[],main,created=0;

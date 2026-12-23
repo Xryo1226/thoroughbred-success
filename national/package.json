@@ -1,0 +1,7 @@
+{
+  "name":"ts-rank-authority-isolated",
+  "private":true,
+  "main":"server/index.cjs",
+  "engines":{"node":"22"},
+  "dependencies":{"firebase-admin":"^13.0.0","firebase-functions":"^6.0.0"}
+}

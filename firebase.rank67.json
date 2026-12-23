@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "source": "national",
+    "runtime": "nodejs22",
+    "ignore": ["tests", "server/README.md", "server/build-seed.cjs", "server/merge-rules.cjs", "*.html", "*.css", "node_modules", ".git", "firebase-debug.log", "firebase-debug.*.log"]
+  },
+  "emulators": {
+    "auth": {"port": 9099},
+    "database": {"port": 9000},
+    "functions": {"port": 5001},
+    "ui": {"enabled": false},
+    "singleProjectMode": true
+  }
+}

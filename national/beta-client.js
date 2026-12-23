@@ -6,7 +6,29 @@ const $=id=>document.getElementById(id),q=new URLSearchParams(location.search),
 const cfg={apiKey:'AIzaSyDxC0AeZy-Xr6Bt5EACOXyKCt3FVn5mDXg',authDomain:'thoroughbred-success.firebaseapp.com',projectId:'thoroughbred-success',appId:'1:134056285048:web:cdc0f90116e27a99262e8d'};
 let client=null,uid='',trainerName='',status=null,busy=false,pending=null;
 function message(text,error=false){let e=$('betaStatus');e.textContent=text;e.classList.toggle('beta-error',error)}
+// Protect the standalone race page against concurrent save migration.
+let tsCloudLockPromise,tsRankStorage=null;
+function tsCloudRaceLock(){
+ if(tsCloudLockPromise)return tsCloudLockPromise;
+ if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==5)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
+ if(!navigator.locks)return Promise.reject(Error('安全な保存用の排他機能が利用できません。'));
+ tsCloudLockPromise=new Promise((resolve,reject)=>{
+  navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
+   if(!lock)throw Error('別のTS競馬画面が開いています。閉じてから再試行してください。');
+   await import('../cloud-save/core.js?v=5');await import('../cloud-save/vault.js?v=5');
+   const C=window.TSCloudCore,V=window.TSCloudVault;
+   if(C?.apiVersion!==5||V?.apiVersion!==5||!window.localStorage.getItem(C.ACTIVE))throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
+   const store=await V.ensureNamespace(window.localStorage);let live=true;tsRankStorage=Object.assign(Object.create(store),{setItem(k,v){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.setItem(k,v)},removeItem(k){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.removeItem(k)}});
+   if(tsRankStorage.getItem(C.JOURNAL))throw Error('先にセーブ管理でデータ移行を復旧してください。');
+   let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',()=>{live=false;release()},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;
+  }).catch(e=>{tsCloudLockPromise=null;reject(e)});
+ });return tsCloudLockPromise;
+}
 async function init(){
+ // v1.10.67 Spark-only release: deferred until the server rollout is separately approved.
+ throw Error('全国対戦は現在準備中です。既存成績は保護しています。');
+
+ await tsCloudRaceLock();
  if(client)return;
  if(local){uid=q.get('rankDevUid')||'u0';client=async(op,data)=>{const r=await fetch('/__tsrank_beta_dev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid,op,data})});const j=await r.json();if(!r.ok)throw Error(j.error||'通信エラー');return j};return}
  const base='https://www.gstatic.com/firebasejs/13.5.0/';
@@ -27,7 +49,7 @@ function snapshot(h){
  const style=['逃げ','先行','差し','追込'].includes(p.style||h.style)?p.style||h.style:'先行';
  return {name:h.name.trim().slice(0,40),stats:stats.map((v,i)=>Math.min(150,clamp(v,1,120)+clamp(h.enhance47?.[i],0,150))),dist:clamp(Number(p.dist||h.dist)||2000,800,4000),surface:['芝','ダート','万能'].includes(surface)?surface:'芝',surfaceAdapt45,style,adapt,mastery:clamp(p.mastery||h.mastery,0,100),skills:[...new Set((Array.isArray(h.skills)?h.skills:Array.isArray(p.skills)?p.skills:[]).filter(x=>typeof x==='string'))].slice(0,64),combos:{}};
 }
-function archive(){try{const d=JSON.parse(localStorage.getItem('thoroughbred-success-1')||'null');return (Array.isArray(d?.archive)?d.archive:[]).map(snapshot).filter(Boolean)}catch{return []}}
+function archive(){try{const d=JSON.parse(tsRankStorage.getItem('thoroughbred-success-1')||'null');return (Array.isArray(d?.archive)?d.archive:[]).map(snapshot).filter(Boolean)}catch{return []}}
 let own=[];
 function showArchive(){
  own=archive();const select=$('betaHorse');select.replaceChildren();
