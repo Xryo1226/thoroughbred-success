@@ -10,7 +10,7 @@ window.__mainChanges=0;
 const mkUser=(uid,isAnonymous)=>({uid,isAnonymous,email:isAnonymous?null:'b@example.invalid',getIdToken:async()=> 'isolated-token'});
 const main={auth:{currentUser:mkUser('uidA',true)},db:{},c:{ref:(_db,p)=>({toString:()=> 'https://isolation.invalid/'+p})}},bridge={auth:{currentUser:null}};
 for(const api of [main,bridge])api.b={signInWithEmailAndPassword:async auth=>{if(api===main)window.__mainChanges++;auth.currentUser=mkUser('uidB',false);return {user:auth.currentUser}},signOut:async auth=>{auth.currentUser=null}};
-Object.assign(window.TSCloudFirebase,{connect:async name=>name?bridge:main,head:async()=> ${JSON.stringify(head)}});
+Object.assign(window.TSCloudFirebase,{connect:async name=>name?bridge:main,head:async()=> (${JSON.stringify(head)})});
 window.__actualUid=()=>main.auth.currentUser.uid;
 `;
 const server=http.createServer((req,res)=>{const p=path.join(root,new URL(req.url,'http://localhost').pathname);if(!p.startsWith(root+'/')||!fs.existsSync(p)||!fs.statSync(p).isFile()){res.writeHead(404);return res.end()}res.writeHead(200,{'Content-Type':mime[path.extname(p)]||'application/octet-stream'});fs.createReadStream(p).pipe(res)});
