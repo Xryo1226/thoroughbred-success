@@ -7,7 +7,38 @@ let modules;
 async function connect(name='friend25',temporary=false){if(!modules)modules=Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]).catch(e=>{modules=null;throw e});
  const [a,b,c]=await modules,app=a.getApps().find(x=>x.name===name)||a.initializeApp(cfg,name),auth=b.getAuth(app);await auth.authStateReady();if(temporary)await b.setPersistence(auth,b.inMemoryPersistence);const db=c.getDatabase(app);return {a,b,c,app,auth,db};
 }
-async function rankProgress(f){const fn=await import(base+'firebase-functions.js'),uid=mainUid(f);if(!uid)throw Error('認証未確認');const result=await fn.httpsCallable(fn.getFunctions(f.app,'asia-northeast1'),'tsRank67',{timeout:10000})({protocol:5,op:'HasProgress'});if(mainUid(f)!==uid||typeof result.data?.result!=='boolean')throw Error('全国戦の記録を確認できません。');return result.data.result}
+// Spark phase: a fresh, authenticated RTDB read, never a callable or cached permission result.
+async function assertEmptyAnonymous(f){
+ const user=f.auth.currentUser,uid=user?.uid;
+ const denied=()=>Error('現在の匿名IDに記録があるか、安全に確認できません。今のIDを維持して登録してください。');
+ const check=()=>{if(!C.validUid(uid)||f.auth.currentUser!==user||!user.isAnonymous)throw denied()};
+ check();const controller=new AbortController();let timer;
+ const perform=async()=>{
+  const token=await user.getIdToken();check();if(typeof token!=='string'||!token||controller.signal.aborted)throw denied();
+  const read=async(path,field)=>{
+   check();const url=new URL(f.c.ref(f.db,path).toString());
+   url.pathname=url.pathname.replace(/\/$/,'')+'.json';url.searchParams.set('auth',token);
+   if(field){url.searchParams.set('orderBy',JSON.stringify(field));url.searchParams.set('equalTo',JSON.stringify(uid));url.searchParams.set('limitToFirst','1')}
+   const r=await fetch(url,{method:'GET',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+   if(r.status!==200)throw denied();const value=await r.json();check();return value;
+  };
+  // This deliberately nonexistent path is readable only if the owner has no direct
+  // rank/social/cloud records and the new server's databases are absent. Not a writable flag.
+  const checks=await Promise.all([
+   read('tsCloudSave1/'+uid+'/anonymousTransferCheck'),
+   read('profiles26/'+uid),read('publicProfiles41/'+uid),
+   ...['tsRankSpark01','tsRankSpark02'].map(p=>read(p+'/horseRanks','ownerUid')),
+   ...['from','to'].map(field=>read('friendRequests41',field))
+  ]);
+  check();const [proof,profile,pub,...records]=checks,object=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(proof!==null||records.some(x=>x!==null))throw denied();
+  if(profile!==null&&(!object(profile)||Object.keys(profile).length!==1||typeof profile.name!=='string'))throw denied();
+  const totals=['horses','races','wins','gradedWins','g1Wins','prize'];
+  if(pub!==null&&(!object(pub)||Object.keys(pub).some(k=>!['name','totals','updatedAt'].includes(k))||typeof pub.name!=='string'||!object(pub.totals)||Object.keys(pub.totals).length!==totals.length||totals.some(k=>pub.totals[k]!==0)||(Object.hasOwn(pub,'updatedAt')&&!Number.isFinite(pub.updatedAt))))throw denied();
+  return true;
+ };
+ try{return await Promise.race([perform(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(denied())},12000)})])}catch{throw denied()}finally{clearTimeout(timer);controller.abort()}
+}
 function mainUid(f){return f.auth.currentUser?.uid||null}
 function signed(f){const u=f.auth.currentUser;if(!u||u.isAnonymous)throw Error('先にアカウントを登録してください。');return u.uid}
 async function connected(f){await new Promise((resolve,reject)=>{let off=()=>{},done=false,t=setTimeout(()=>end(Error('通信を確認できません。端末内データを保持します。')),8000);function end(err){if(done)return;done=true;clearTimeout(t);off();err?reject(err):resolve()}off=f.c.onValue(f.c.ref(f.db,'.info/connected'),s=>{if(s.val()===true)end()},end)})}
@@ -22,5 +53,5 @@ async function write(f,expected,data,{guard=()=>true,quarantine}={}){const uid=s
  if(stored.revision!==expected+1||stored.payload!==data)throw Error('保存内容の確認に失敗しました。');const check=await f.c.get(r);checkGuard();if(check.val()?.revision!==stored.revision||check.val()?.payload!==data)throw Error('保存後に別の端末で更新されました。再確認してください。');return stored;
 }
 async function upgrade(f,email,pass){let u=f.auth.currentUser;if(!u)u=(await f.b.signInAnonymously(f.auth)).user;if(!u.isAnonymous)throw Error('登録済みのアカウントです。');const uid=u.uid;const result=await f.b.linkWithCredential(u,f.b.EmailAuthProvider.credential(email,pass));if(result.user.uid!==uid)throw Error('既存IDの維持を確認できません。');await result.user.getIdToken(true);return result.user}
-root.TSCloudFirebase={rankProgress,connect,mainUid,signed,connected,head,revision,write,upgrade};
+root.TSCloudFirebase={assertEmptyAnonymous,connect,mainUid,signed,connected,head,revision,write,upgrade};
 })(globalThis);

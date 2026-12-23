@@ -25,6 +25,9 @@ function tsCloudRaceLock(){
  });return tsCloudLockPromise;
 }
 async function init(){
+ // v1.10.67 Spark-only release: deferred until the server rollout is separately approved.
+ throw Error('全国対戦は現在準備中です。既存成績は保護しています。');
+
  await tsCloudRaceLock();
  if(client)return;
  if(local){uid=q.get('rankDevUid')||'u0';client=async(op,data)=>{const r=await fetch('/__tsrank_beta_dev',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid,op,data})});const j=await r.json();if(!r.ok)throw Error(j.error||'通信エラー');return j};return}

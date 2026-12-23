@@ -23,8 +23,10 @@ function guard(fn,{exclusive=true,recovery=false}={}){return async()=>{if(busy)r
  try{await(exclusive?lock(fn):fn());if($('status').textContent.startsWith('処理中'))status('完了しました。')}catch(e){status((e.message||String(e))+'\n端末データは保護記録から確認できます。',true)}finally{busy=false;controls.forEach(x=>x.disabled=false);$('back').style.pointerEvents='';if(local.getItem(C.JOURNAL)){showRecovery()}else{repaint();history()}}}}
 async function backupNow(reason){const uid=actual();const id=await V.backup(local,uid,reason);ensure(uid);return id}
 async function read(){const api=await getF();const uid=actual(),h=await F.head(api);ensure(uid);remote=h;remoteUid=uid;repaint();return remote}
-async function restoreCloud(h,api,targetUid,signin=null){const target=C.parse(h.payload,targetUid),before=map(),expected=C.canonical(before),from=actual(),hash=await C.sha(h.payload);if(!confirm('この端末の現在のデータを移行前バックアップに保護した上で、次のクラウドデータを復元します。\n\n'+title(target)+'\n\n現在の端末：\n'+title(before)+'\n\nよろしいですか？')){status('キャンセルしました。');return}
+async function restoreCloud(h,api,targetUid,signin=null,beforeSwitch=null){const target=C.parse(h.payload,targetUid),before=map(),expected=C.canonical(before),from=actual(),hash=await C.sha(h.payload);if(!confirm('この端末の現在のデータを移行前バックアップに保護した上で、次のクラウドデータを復元します。\n\n'+title(target)+'\n\n現在の端末：\n'+title(before)+'\n\nよろしいですか？')){status('キャンセルしました。');return}
+ if(beforeSwitch)await beforeSwitch();
  ensure(from);const next=C.metaRaw(targetUid,h.revision,hash),j=await V.journal(local,from,targetUid,target,next,expected);
+ if(beforeSwitch)await beforeSwitch(true);
  ensure(from);if(signin){const u=await api.b.signInWithEmailAndPassword(api.auth,signin.email,signin.password);if(u.user.uid!==targetUid)throw Error('ログインIDが一致しません。');}
  if(current()!==targetUid)throw Error('アカウントが一致しません。');V.finish(local,j.id,j.record,actual);remote=h;remoteUid=targetUid;status('復元を確認しました。元の端末データもバックアップに残っています。戻るボタンからゲームを起動してください。');
 }
@@ -33,15 +35,23 @@ $('login').onclick=guard(async()=>{const api=await getF(),cre=credentials(),from
  // A temporary in-memory app verifies the destination and reads its backup before the main auth is changed.
  const bridge=await F.connect('tsCloudBridge1',true);
  try{const result=await bridge.b.signInWithEmailAndPassword(bridge.auth,cre.email,cre.password),uid=result.user.uid,h=await F.head(bridge);if(!h)throw Error('ログイン先にクラウド保存がありません。先に元の端末でクラウド保存してください。');
- if(old?.isAnonymous&&from!==uid){const readPath=async path=>(await api.c.get(api.c.ref(api.db,path+from))).val(),oldProfile=await readPath('profiles26/'),publicProfile=await readPath('publicProfiles41/');
- if(oldProfile&&Object.keys(oldProfile).some(k=>k!=='name'))throw Error('匿名IDにプロフィール実績があります。先に現在のIDを維持して登録してください。');
- if(publicProfile&&(!publicProfile.totals||Object.values(publicProfile.totals).some(v=>v!==0)||publicProfile.horses||publicProfile.representative))throw Error('匿名IDに公開実績があります。先に現在のIDを維持して登録してください。');
- if(await F.rankProgress(api))throw Error('匿名IDに保護された全国戦実績があります。現在のIDを維持してください。');
- for(const path of ['friends26/','tsRankSpark01/trainerRanks/','tsRankSpark01/active/','tsRankSpark02/trainerRanks/','tsRankSpark02/active/'])if(await readPath(path)!==null)throw Error('匿名IDにサーバー上の記録があります。先にIDを維持して登録してください。');
- for(const field of ['from','to']){const q=api.c.query(api.c.ref(api.db,'friendRequests41'),api.c.orderByChild(field),api.c.equalTo(from));if((await api.c.get(q)).val()!==null)throw Error('フレンド申請記録があります。現在のIDを維持してください。');}ensure(from);
- if(!confirm('現在の匿名IDには進行・フレンド等の記録が確認されませんでした。切り替えるとこの匿名IDには戻れない場合があります。IDを維持したい場合はキャンセルして登録してください。'))return;}
+ const beforeSwitch=old?.isAnonymous&&from!==uid?async(localOnly=false)=>{
+  const checkLocal=()=>{ensure(from);const m=map();if(local.getItem(C.BOOT)==='started'||local.getItem(C.BOOT)==='existing')C.startupComplete(m);if(C.meaningful(m)||C.meaningful(C.capture(raw,from,true)))throw Error('現在の匿名IDに端末の進行があります。今のIDを維持して登録してください。')};
+  checkLocal();
+  if(await V.legacyChanged(raw))throw Error('旧版の変更があります。今のIDを維持して登録してください。');
+  for(const row of await V.list()){
+   if(row.kind==='local'||row.kind==='remote'){const r=JSON.parse(row.body);if((r.uid===from||r.uid===null)&&C.meaningful(r.keys))throw Error('匿名IDに保護済みの進行があります。今のIDを維持して登録してください。')}
+   if(row.kind==='journal'){const r=JSON.parse(row.body);if((r.fromUid===from||r.fromUid===null)&&C.meaningful(r.before))throw Error('匿名IDに移行前の進行があります。今のIDを維持して登録してください。')}
+  }
+  if(!localOnly)await F.assertEmptyAnonymous(api);
+  checkLocal();
+ }:null;
+ if(beforeSwitch){
+  await beforeSwitch();
+  if(!confirm('現在の匿名IDには進行・フレンド等の記録が確認されませんでした。切り替えるとこの匿名IDには戻れない場合があります。IDを維持したい場合はキャンセルして登録してください。'))return;
+ }
+ ensure(from);await restoreCloud(h,api,uid,from===uid?null:cre,beforeSwitch);$('pass').value='';
 
- ensure(from);await restoreCloud(h,api,uid,from===uid?null:cre);$('pass').value='';
  }finally{await bridge.b.signOut(bridge.auth).catch(()=>{})}
 });
 $('reset').onclick=guard(async()=>{const api=await getF(),email=$('email').value.trim();if(!email)throw Error('メールアドレスを入力してください。');await api.b.sendPasswordResetEmail(api.auth,email);status('再設定メールを送信しました。')},{exclusive:false});

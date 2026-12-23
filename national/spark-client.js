@@ -36,6 +36,9 @@ function tsCloudRaceLock(){
  });return tsCloudLockPromise;
 }
 async function setup(){
+ // v1.10.67 Spark-only release: deferred until the server rollout is separately approved.
+ throw Error('全国対戦は現在準備中です。既存成績は保護しています。');
+
  await tsCloudRaceLock();
  const base='https://www.gstatic.com/firebasejs/13.5.0/',[a,b,c]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-database.js')]);
  // Reuse the existing game's anonymous-auth app name on the same origin.

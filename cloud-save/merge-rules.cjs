@@ -6,5 +6,5 @@ function merge(input){if(!input||!input.rules||typeof input.rules!=='object'||Ar
  if(Object.keys(input.rules).some(k=>k.startsWith('$')))throw Error('ルートのワイルドカードルールを事前に監査してください。');
  if(Object.hasOwn(input.rules,'tsCloudSave1'))throw Error('保存用ルールが既に存在します。上書きせず差分を確認してください。');
  return {...input,rules:{...input.rules,...fragment}}}
-if(require.main===module){try{const [src,dest]=process.argv.slice(2);if(!src||!dest||src===dest)throw Error('node cloud-save/merge-rules.cjs current.json proposed.json');const r=merge(JSON.parse(fs.readFileSync(src,'utf8')));fs.writeFileSync(dest,JSON.stringify(r,null,2)+'\n',{flag:'wx'});console.log('作成のみ。Firebaseへの反映は行っていません。')}catch(e){console.error(e.message);process.exitCode=1}}
 module.exports={merge};
+if(require.main===module){try{const [src,dest]=process.argv.slice(2);if(!src||!dest||src===dest)throw Error('node cloud-save/merge-rules.cjs current.json proposed.json');const r=require('./merge-free-rules.cjs').mergeFree(JSON.parse(fs.readFileSync(src,'utf8')));fs.writeFileSync(dest,JSON.stringify(r,null,2)+'\n',{flag:'wx'});console.log('作成のみ。Firebaseへの反映は行っていません。')}catch(e){console.error(e.message);process.exitCode=1}}
