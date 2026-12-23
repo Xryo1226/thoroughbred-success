@@ -6,7 +6,7 @@ function actual(){if(!alive||!f)throw Error('実際の認証状態が確認で�
 function ensure(uid){if(actual()!==uid)throw Error('認証先が変更されました。');}
 
 const raw=localStorage;let local=C.readStorage(raw);
-if(C.apiVersion!==4||V.apiVersion!==4)throw Error("セーブ保護機能の版が一致しません。");
+if(C.apiVersion!==5||V.apiVersion!==5)throw Error("セーブ保護機能の版が一致しません。");
 function status(s,err=false){$('status').textContent=s;$('status').classList.toggle('err',err)}
 function title(map){const d=C.summary(map);return ['トレーナー：'+d.name,'育成馬：'+d.horse,'引退馬：'+d.archive+'頭','所持金：'+(d.cash??'不明'),'ジェム：'+(d.gems??'不明'),'代表馬：'+(map[C.REP]?'設定済み':map[C.REP_ACTION]?'解除済み':'未設定'),'ゲーム内：'+(d.year??'−')+'年 '+(d.week??'−')+'週'].join('\n')}
 const current=()=>f?F.mainUid(f):null;
@@ -17,7 +17,7 @@ function credentials(){const email=$('email').value.trim(),password=$('pass').va
 function rawFileSave(raw,label){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.href=url;a.download='ts-'+label+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
 async function fileSave(obj,label){if(obj.format==='ts-full-backup2'){obj.manifest=C.fullManifest(obj.keys,obj.uid);obj.digest=await C.sha(JSON.stringify({uid:obj.uid,manifest:obj.manifest,keys:JSON.parse(C.canonical(obj.keys)).keys}))}const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.href=url;a.download='ts-'+label+'-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000)}
 function full(uid,keys,sourceId=null){return {format:'ts-full-backup2',savedAt:new Date().toISOString(),uid,keys,sourceId}}
-async function history(){try{const el=$('legacyStatus');if(el)el.textContent=await V.legacyChanged(raw)?'旧版側に別の進行があります。旧版の保存は残っており、新版へ自動統合しません。':'旧版の保存は別領域に保持されています。';const rows=(await V.list()).sort((a,b)=>b.at.localeCompare(a.at));$('history').textContent=rows.length+'件の保護記録（このブラウザ内）';$('backups').replaceChildren();for(const r of rows){const b=document.createElement('button');b.textContent=new Date(r.at).toLocaleString('ja-JP')+' ／ '+({local:'端末',journal:'移行前',remote:'クラウド',quarantine:'破損履歴・隔離',staged:'オフライン復元待ち'}[r.kind]||r.kind)+' バックアップを書き出す';b.onclick=async()=>{try{const data=JSON.parse(r.body);if(r.kind==='journal')await fileSave(full(data.fromUid,data.before,r.id),'migration-backup');else if(r.kind==='quarantine')await fileSave(data,'quarantined-history');else if(r.kind==='staged')rawFileSave(data.raw,'pending-restore');else await fileSave(full(data.uid,data.keys,r.id),'backup')}catch(e){status(e.message,true)}};$('backups').append(b);if(r.kind==='staged'){const retry=document.createElement('button');retry.textContent='この復元待ちファイルを確認する';retry.onclick=guard(async()=>{const entry=await V.get(r.id);if(entry?.kind!=='staged')throw Error('復元待ち記録が見つかりません。');await restoreRaw(JSON.parse(entry.body).raw,{allowStage:false})});$('backups').append(retry)}}}catch{$('history').textContent='端末のバックアップ領域を開けません。ファイルの書き出しを利用してください。'}}
+async function history(){try{const el=$('legacyStatus');if(el)el.textContent=await V.legacyChanged(raw)?'旧版側に別の進行があります。旧版の保存は残っており、新版へ自動統合しません。':'旧版の保存は別領域に保持されています。';const rows=(await V.list()).sort((a,b)=>b.at.localeCompare(a.at));$('history').textContent=rows.length+'件の保護記録（このブラウザ内）';$('backups').replaceChildren();for(const r of rows){if(r.kind==='boot')continue;const b=document.createElement('button');b.textContent=new Date(r.at).toLocaleString('ja-JP')+' ／ '+({boot:'起動保護',local:'端末',journal:'移行前',remote:'クラウド',quarantine:'破損履歴・隔離',staged:'オフライン復元待ち'}[r.kind]||r.kind)+' バックアップを書き出す';b.onclick=async()=>{try{const data=JSON.parse(r.body);if(r.kind==='journal')await fileSave(full(data.fromUid,data.before,r.id),'migration-backup');else if(r.kind==='quarantine')await fileSave(data,'quarantined-history');else if(r.kind==='staged')rawFileSave(data.raw,'pending-restore');else await fileSave(full(data.uid,data.keys,r.id),'backup')}catch(e){status(e.message,true)}};$('backups').append(b);if(r.kind==='staged'){const retry=document.createElement('button');retry.textContent='この復元待ちファイルを確認する';retry.onclick=guard(async()=>{const entry=await V.get(r.id);if(entry?.kind!=='staged')throw Error('復元待ち記録が見つかりません。');await restoreRaw(JSON.parse(entry.body).raw,{allowStage:false})});$('backups').append(retry)}}}catch{$('history').textContent='端末のバックアップ領域を開けません。ファイルの書き出しを利用してください。'}}
 function lock(fn){if(!navigator.locks)throw Error('このブラウザは安全な移行用の排他機能に対応していません。元のデータは変更しません。');return navigator.locks.request(C.LOCK,{mode:'exclusive',ifAvailable:true},async l=>{if(!l)throw Error('別のTS競馬の画面が開いています。すべて閉じてからやり直してください。');local=await V.ensureNamespace(raw,current());if(!alive)throw Error("画面が終了しました。");return fn()})}
 function guard(fn,{exclusive=true,recovery=false}={}){return async()=>{if(busy)return;local=C.readStorage(raw);if(!recovery&&local.getItem(C.JOURNAL)){status('まず未完了の移行を復旧してください。',true);return}busy=true;const controls=[...document.querySelectorAll('button,input')];controls.forEach(x=>x.disabled=true);$('back').style.pointerEvents='none';status('処理中… この画面を閉じないでください。');
  try{await(exclusive?lock(fn):fn());if($('status').textContent.startsWith('処理中'))status('完了しました。')}catch(e){status((e.message||String(e))+'\n端末データは保護記録から確認できます。',true)}finally{busy=false;controls.forEach(x=>x.disabled=false);$('back').style.pointerEvents='';if(local.getItem(C.JOURNAL)){showRecovery()}else{repaint();history()}}}}
@@ -36,6 +36,7 @@ $('login').onclick=guard(async()=>{const api=await getF(),cre=credentials(),from
  if(old?.isAnonymous&&from!==uid){const readPath=async path=>(await api.c.get(api.c.ref(api.db,path+from))).val(),oldProfile=await readPath('profiles26/'),publicProfile=await readPath('publicProfiles41/');
  if(oldProfile&&Object.keys(oldProfile).some(k=>k!=='name'))throw Error('匿名IDにプロフィール実績があります。先に現在のIDを維持して登録してください。');
  if(publicProfile&&(!publicProfile.totals||Object.values(publicProfile.totals).some(v=>v!==0)||publicProfile.horses||publicProfile.representative))throw Error('匿名IDに公開実績があります。先に現在のIDを維持して登録してください。');
+ if(await F.rankProgress(api))throw Error('匿名IDに保護された全国戦実績があります。現在のIDを維持してください。');
  for(const path of ['friends26/','tsRankSpark01/trainerRanks/','tsRankSpark01/active/','tsRankSpark02/trainerRanks/','tsRankSpark02/active/'])if(await readPath(path)!==null)throw Error('匿名IDにサーバー上の記録があります。先にIDを維持して登録してください。');
  for(const field of ['from','to']){const q=api.c.query(api.c.ref(api.db,'friendRequests41'),api.c.orderByChild(field),api.c.equalTo(from));if((await api.c.get(q)).val()!==null)throw Error('フレンド申請記録があります。現在のIDを維持してください。');}ensure(from);
  if(!confirm('現在の匿名IDには進行・フレンド等の記録が確認されませんでした。切り替えるとこの匿名IDには戻れない場合があります。IDを維持したい場合はキャンセルして登録してください。'))return;}
@@ -55,7 +56,7 @@ $('upload').onclick=guard(async()=>{const api=await getF(),uid=F.signed(api),met
 });
 $('download').onclick=guard(async()=>{const api=await getF(),uid=F.signed(api),h=await F.head(api);if(!h)throw Error('クラウド保存がありません。');await restoreCloud(h,api,uid)});
 $('previous').onclick=guard(async()=>{const api=await getF(),uid=F.signed(api),h=await F.head(api);if(!h?.previous)throw Error('直前の保存はありません。');await fileSave(full(uid,C.parse(h.previous.payload,uid)),'cloud-previous');status('直前のクラウド保存を書き出しました。')},{exclusive:false});
-$('exportLegacy').onclick=guard(async()=>{await fileSave(full(null,C.capture(raw,null,true)),'legacy-isolated');status('旧版の別保存をそのまま書き出しました。新版へは自動適用しません。')},{exclusive:false});
+$('exportLegacy').onclick=guard(async()=>{await fileSave({...full(null,C.capture(raw,null,true)),legacyBranch:true},'legacy-isolated');status('旧版の別保存をそのまま書き出しました。新版へは自動適用しません。')},{exclusive:false});
 $('export').onclick=guard(async()=>{await fileSave(full(current(),map()),'full-backup');status('完全バックアップを書き出しました。')},{exclusive:false});
 async function restoreRaw(raw,{allowStage=true}={}){
  if(typeof raw!=='string'||raw.length>12000000)throw Error('ファイルが大きすぎるか形式が不正です。');const d=JSON.parse(raw);
@@ -65,6 +66,12 @@ async function restoreRaw(raw,{allowStage=true}={}){
  const uid=actual(),before=map();let target;
  if(['ts-full-backup1','ts-full-backup2'].includes(d?.format)){
   const all=d.format==='ts-full-backup2'?await C.verifyFull(d):C.rawKeys(d.keys,uid,true);
+  if(d.format==='ts-full-backup2'&&d.uid===null&&d.sourceId===null){
+   target=await V.verifyLegacy(window.localStorage,local,uid,all);
+   const plan=C.restorePlan(before,target,uid,uid,{legacyBranch:true});
+   if(!confirm('同じブラウザの旧版原本・実UIDが一致しました。旧版側の進行を選択しますか？\n全国戦の新版成績は維持し、現在の新版は移行前バックアップに保存します。新版にだけある任意項目は旧版と一致するように取り除きます。\n対象：'+title(target)+'\n現在：'+title(before)+'\n削除対象：'+(plan.remove.join(', ')||'なし')))return;
+   ensure(uid);const j=await V.legacyJournal(window.localStorage,local,uid,all,actual,C.canonical(before));V.finish(local,j.id,j.record,actual);remote=null;status('旧版原本を復元しました。旧版・移行前新版・全国戦の成績は保持され、自動同期は停止しています。');return;
+  }
   if(d.uid!==uid||d.uid===null){
    // Unbound restore is only permitted from this browser's exact initial local vault entry.
    const id=d.sourceId,e=id&&await V.get(id);C.unboundInitial(d,e,local.getItem('ts-cloud-initialBackup1'),await V.list(),uid);

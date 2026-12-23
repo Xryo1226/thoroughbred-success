@@ -46,3 +46,49 @@ test('two independent browser storage areas keep distinct saves, including origi
  const j=await V.journal(aa,'old','old',target,null,C.canonical(original));V.finish(aa,j.id,j.record,()=> 'old');
  assert.equal(a.getItem(C.ROOT),original[C.ROOT]);assert.equal(b.getItem(C.ROOT),target[C.ROOT]);assert.equal(bb.getItem(C.ROOT),target[C.ROOT]);assert.equal(aa.getItem(C.ROOT),target[C.ROOT]);
 });
+
+const forgetBoots=()=>{for(const [id,e] of dbMap)if(e.kind==='boot')dbMap.delete(id)};
+test('only a genuinely new protected namespace may initialize once; deletion never resets cash',async()=>{
+ forgetBoots();const raw=storage({}),active=await V.ensureNamespace(raw,'old');assert.equal(await V.preparePlay(active),true);
+ await assert.rejects(V.preparePlay(active),/欠損/);C.applyMap(active,original,'old',true);assert.equal(await V.preparePlay(active),false);
+ active.removeItem(C.ROOT);const before=C.capture(active,'old',true);await assert.rejects(V.preparePlay(active),/欠損/);assert.equal(active.getItem(C.ROOT),null);assert.deepEqual(C.capture(active,'old',true),before);
+});
+test('existing initial backup with deleted primary key or world never initializes',async()=>{
+ forgetBoots();for(const k of [C.ROOT,C.ROOT+'-world']){const raw=storage(original),active=await V.ensureNamespace(raw,'old');active.removeItem(k);await assert.rejects(V.preparePlay(active),/欠損/);assert.equal(active.getItem(k),null);assert.equal(raw.getItem(k),original[k]);}
+});
+test('missing all protected game keys after first initialization never launches fresh data',async()=>{
+ forgetBoots();const raw=storage(original),active=await V.ensureNamespace(raw,'old');assert.equal(await V.preparePlay(active),false);
+ for(const k of Object.keys(original))active.removeItem(k);
+ await assert.rejects(V.preparePlay(active),/欠損/);assert.equal(C.capture(active,'old',true)[C.ROOT],undefined);
+});
+test('legacy fork: exact local source and UID, explicit journal preserves both originals and current ranking',async()=>{
+ forgetBoots();const raw=storage(original),active=await V.ensureNamespace(raw,'old'),oldMap=C.capture(raw,'old',true);
+ // legacy browser advances cash while protected copy independently advances.
+ const d=JSON.parse(raw.getItem(C.ROOT));d.wallet110.cash=7654321;raw.setItem(C.ROOT,JSON.stringify(d));
+ const m=C.capture(raw,'old',true),newRank=JSON.stringify(rank(200));active.setItem('ts-rank-spark02-old',newRank);active.setItem(C.ROOT,target[C.ROOT]);const before=C.capture(active,'old',true);
+ await assert.rejects(V.verifyLegacy(raw,active,'other',m),/本人UID/);
+ await assert.rejects(V.verifyLegacy(raw,active,'old',oldMap),/原本/);
+ const chosen=await V.verifyLegacy(raw,active,'old',m);assert.equal(chosen[C.ROOT],m[C.ROOT]);assert.equal(chosen['ts-rank-spark02-old'],newRank);
+ // a preview/cancel makes no writes
+ assert.deepEqual(C.capture(active,'old',true),before);
+ const j=await V.legacyJournal(raw,active,'old',m,()=> 'old',C.canonical(before));V.finish(active,j.id,j.record,()=> 'old');
+ assert.equal(active.getItem(C.ROOT),m[C.ROOT]);assert.equal(raw.getItem(C.ROOT),m[C.ROOT]);assert.equal(active.getItem('ts-rank-spark02-old'),newRank);assert.equal(JSON.parse((await V.get(j.id)).body).before[C.ROOT],before[C.ROOT]);
+});
+test('legacy fork deletion of known optional data is explicitly journaled; unknown or other UID not removed',async()=>{
+ forgetBoots();const raw=storage(original),active=await V.ensureNamespace(raw,'old');active.setItem(C.REP,'horse1');active.setItem(C.REP_ACTION,JSON.stringify({state:'set',horse:'horse1'}));
+ const m=C.capture(raw,'old',true),before=C.capture(active,'old',true),j=await V.legacyJournal(raw,active,'old',m,()=> 'old',C.canonical(before));
+ assert.ok(j.record.remove.includes(C.REP));assert.ok(j.record.remove.includes(C.REP_ACTION));V.finish(active,j.id,j.record,()=> 'old');assert.equal(active.getItem(C.REP),null);assert.equal(JSON.parse((await V.get(j.id)).body).before[C.REP],'horse1');
+});
+test('real legacy file UI: cancel retains current and legacy; confirmed exact source changes only chosen protected game data',async()=>{
+ forgetBoots();const vm=require('node:vm'),fs=require('node:fs'),raw=storage(original),active=await V.ensureNamespace(raw,'old');
+ const d=JSON.parse(raw.getItem(C.ROOT));d.wallet110.cash=453210;raw.setItem(C.ROOT,JSON.stringify(d));const keys=C.capture(raw,null,true),manifest=C.fullManifest(keys,null),file={format:'ts-full-backup2',uid:null,sourceId:null,keys,manifest,digest:await C.sha(JSON.stringify({uid:null,manifest,keys:JSON.parse(C.canonical(keys)).keys}))},source=JSON.stringify(file);
+ const nodes=new Map(),node=()=>({textContent:'',style:{},classList:{toggle(){}},children:[],append(...x){this.children.push(...x)},replaceChildren(...x){this.children=x}}),$=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)};
+ const f={auth:{currentUser:{uid:'old',isAnonymous:false,email:'mock@example.invalid'}}};let approve=false,confirms=0;
+ const ctx={TSCloudCore:C,TSCloudVault:V,TSCloudFirebase:{connect:async()=>f,mainUid:()=> 'old'},document:{getElementById:$,querySelectorAll:()=>[...nodes.values()],createElement:node},localStorage:raw,navigator:{locks:{request:(_n,_o,fn)=>fn({})}},addEventListener(){},confirm:()=>{confirms++;return approve},setTimeout,clearTimeout,Date,console,Blob,URL};ctx.window=ctx;
+ vm.runInNewContext(fs.readFileSync(require.resolve('../ui.js'),'utf8'),ctx);await new Promise(setImmediate);$('file').files=[{size:source.length,text:async()=>source}];const before=C.capture(active,'old',true);
+ await $('restoreFile').onclick();assert.equal(confirms,1);assert.deepEqual(C.capture(active,'old',true),before);assert.equal(raw.getItem(C.ROOT),keys[C.ROOT]);
+ approve=true;await $('restoreFile').onclick();assert.equal(confirms,2);assert.match($('status').textContent,/旧版原本を復元しました/);assert.equal(active.getItem(C.ROOT),keys[C.ROOT]);assert.equal(raw.getItem(C.ROOT),keys[C.ROOT]);assert.equal(active.getItem('ts-rank-spark02-old'),before['ts-rank-spark02-old']);
+});
+test('new isolated empty namespace refuses initialization if old tab gained progress before first launch',async()=>{
+ forgetBoots();const raw=storage({}),active=await V.ensureNamespace(raw,'old');C.applyMap(raw,original,'old',true);await assert.rejects(V.preparePlay(active,raw),/未移行/);assert.equal(active.getItem(C.ROOT),null);assert.equal(raw.getItem(C.ROOT),original[C.ROOT]);
+});

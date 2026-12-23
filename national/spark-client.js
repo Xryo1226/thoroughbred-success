@@ -21,14 +21,14 @@ function source(){
 let tsCloudLockPromise,tsRankStorage=null;
 function tsCloudRaceLock(){
  if(tsCloudLockPromise)return tsCloudLockPromise;
- if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==4)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
+ if(window.parent!==window){try{const rt=window.parent.TSCloudRuntime;if(rt?.apiVersion!==5)throw Error('ゲーム本体の更新が必要です。');tsRankStorage=rt.gameStorage();return Promise.resolve()}catch(e){return Promise.reject(e)}}
  if(!navigator.locks)return Promise.reject(Error('安全な保存用の排他機能が利用できません。'));
  tsCloudLockPromise=new Promise((resolve,reject)=>{
   navigator.locks.request('ts-cloud-game1',{mode:'exclusive',ifAvailable:true},async lock=>{
    if(!lock)throw Error('別のTS競馬画面が開いています。閉じてから再試行してください。');
-   await import('../cloud-save/core.js?v=4');await import('../cloud-save/vault.js?v=4');
+   await import('../cloud-save/core.js?v=5');await import('../cloud-save/vault.js?v=5');
    const C=window.TSCloudCore,V=window.TSCloudVault;
-   if(C?.apiVersion!==4||V?.apiVersion!==4||!window.localStorage.getItem(C.ACTIVE))throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
+   if(C?.apiVersion!==5||V?.apiVersion!==5||!window.localStorage.getItem(C.ACTIVE))throw Error('ゲーム本体を開いて初回バックアップを完了してください。');
    const store=await V.ensureNamespace(window.localStorage);let live=true;tsRankStorage=Object.assign(Object.create(store),{setItem(k,v){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.setItem(k,v)},removeItem(k){if(!live||store.getItem(C.JOURNAL))throw Error('保存保護停止');store.removeItem(k)}});
    if(tsRankStorage.getItem(C.JOURNAL))throw Error('先にセーブ管理でデータ移行を復旧してください。');
    let release;const hold=new Promise(r=>release=r);window.addEventListener('pagehide',()=>{live=false;release()},{once:true});window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});resolve();await hold;

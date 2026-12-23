@@ -2,13 +2,13 @@
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.TSCloudCore=api})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const ROOT='thoroughbred-success-1', META='ts-cloud-sync1', JOURNAL='ts-cloud-journal1', LOCK='ts-cloud-game1', MAX=1500000;
-const ACTIVE='ts-cloud-protected67-active', PREFIX='ts-cloud-protected67:', INITIAL='ts-cloud-initialBackup1';
+const ACTIVE='ts-cloud-protected67-active', PREFIX='ts-cloud-protected67:', INITIAL='ts-cloud-initialBackup1', BOOT='ts-cloud-boot67';
 const REP='ts-representative41',REP_ACTION='ts-representative-action67';
 const COMMON=new Set(['ts-trainer-name26','ts-registration-confirmed28',REP,REP_ACTION,'ts-profile-style49','ts-rank-spark-name']);
 const RANK=/^ts-rank-spark0[12]-([A-Za-z0-9_-]{1,128})$/;
 const validUid=uid=>typeof uid==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(uid);
 function allowed(k,uid,all=false){if(typeof k!=='string')return false;if(k===ROOT||k.startsWith(ROOT+'-')||COMMON.has(k))return true;const m=RANK.exec(k);return !!m&&(all||m[1]===uid)}
-const control=k=>[META,JOURNAL,INITIAL].includes(k);
+const control=k=>[META,JOURNAL,INITIAL,BOOT].includes(k);
 const generationId=id=>typeof id==='string'&&/^\d+-[a-f0-9-]{36}$/.test(id);
 function namespace(raw,id=raw.getItem(ACTIVE),stage=false){
  if(!generationId(id)||(!stage&&raw.getItem(ACTIVE)!==id))throw Error('保護領域を確認できません。');
@@ -114,12 +114,27 @@ function setRepresentative(storage,id){
  if(storage.getItem(REP_ACTION)!==action||storage.getItem(REP)!==id)throw Error('代表馬の設定を確認できません。');
  }catch(e){try{if(priorAction===null)storage.removeItem(REP_ACTION);else storage.setItem(REP_ACTION,priorAction);if(old===null)storage.removeItem(REP);else storage.setItem(REP,old)}catch{}throw e}
 }
-function restorePlan(before,target,fromUid,toUid,{partial=false,explicitDeletes:confirmed=[]}={}){
+function startupComplete(map){
+ const main=map[ROOT],worldRaw=map[ROOT+'-world'];
+ if(main==null||worldRaw==null)throw Error('主保存またはワールドが欠損しています。新規初期化せず、セーブ管理から復旧してください。');
+ let d,w;try{d=JSON.parse(main);w=JSON.parse(worldRaw)}catch{throw Error('主保存が破損しています。復旧してください。')}
+ if(!obj(d)||!Object.hasOwn(d,'s')||!Array.isArray(d.archive)||!wallet(d.wallet110)||!obj(w)||!Array.isArray(w.horses)||!w.horses.length||w.horses.some(h=>!obj(h)))throw Error('主保存が不完全です。初期化せず復旧してください。');
+ checkStartup(map);return true;
+}
+function legacyBranchTarget(before,legacy,uid){
+ const all=rawKeys(legacy,uid,true),target=Object.create(null);
+ for(const [k,v] of Object.entries(all))if(!RANK.test(k))target[k]=v;
+ for(const [k,v] of Object.entries(before))if(RANK.test(k)&&allowed(k,uid))target[k]=v;
+ return validate(target,uid);
+}
+function restorePlan(before,target,fromUid,toUid,{partial=false,explicitDeletes:confirmed=[],legacyBranch=false}={}){
  if(!Array.isArray(confirmed)||confirmed.some(k=>k!==REP)||new Set(confirmed).size!==confirmed.length)throw Error('許可されていない削除項目です。');
  const proved=explicitDeletes(before,target);if(confirmed.some(k=>!proved.includes(k)))throw Error('明示的な解除記録を確認できません。');const cleared=new Set(confirmed);
  const desired=validate(target,toUid),remove=[];
+ if(legacyBranch&&(fromUid!==toUid||partial||!validUid(toUid)||Object.entries(desired).some(([k,v])=>RANK.test(k)&&before[k]!==v)))throw Error('旧版復元でランキング変更は禁止です。');
  for(const k of Object.keys(before)){if(!allowed(k,toUid)||Object.hasOwn(desired,k))continue;
  // Unknown or existing target-UID progress cannot be discarded, even if a manifest claims absence.
+ if(legacyBranch&&slots(toUid).includes(k)&&!RANK.test(k)&&k!==ROOT&&k!==ROOT+'-world'){remove.push(k);continue}
  if(fromUid===toUid&&!partial&&cleared.has(k)&&k===REP){remove.push(k);continue}
  if(!slots(toUid).includes(k)||RANK.test(k)||fromUid===toUid||partial)throw Error('既存項目が復元データにありません: '+k+'。元データは保持します。');
  remove.push(k);
@@ -140,5 +155,5 @@ function metaRaw(uid,revision,hash){if(!validUid(uid)||!Number.isSafeInteger(rev
 function setMeta(storage,value){if(value===null)storage.removeItem(META);else storage.setItem(META,value);if(storage.getItem(META)!==value)throw Error('同期情報の保存を確認できません。')}
 function recoveryDirection(record,currentUid){if(!validUid(currentUid)&&currentUid!==null)throw Error('認証未確認のため復旧を停止しました。');if(currentUid===record.fromUid)return 'rollback';if(record.fromUid!==record.toUid&&currentUid===record.toUid)return 'finish';throw Error('ログイン先を確認できないため、復旧を停止しました。')}
 async function sha(data){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('')}
-return {apiVersion:4,ACTIVE,PREFIX,INITIAL,namespace,readStorage,hasOrphan,logicalEvent,checkStartup,ROOT,META,JOURNAL,LOCK,MAX,REP,REP_ACTION,explicitDeletes,setRepresentative,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,validate,slots,fullManifest,verifyFull,unboundInitial,restorePlan,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
+return {apiVersion:5,ACTIVE,PREFIX,INITIAL,BOOT,startupComplete,legacyBranchTarget,namespace,readStorage,hasOrphan,logicalEvent,checkStartup,ROOT,META,JOURNAL,LOCK,MAX,REP,REP_ACTION,explicitDeletes,setRepresentative,validUid,allowed,canonical,capture,rawKeys,filter,payload,parse,validate,slots,fullManifest,verifyFull,unboundInitial,restorePlan,applyMap,summary,meaningful,readHead,nextHead,meta,metaRaw,setMeta,recoveryDirection,sha};
 });
