@@ -33,7 +33,7 @@ function crossing(orderItem,game,duration){
 function photo(order,duration,game){
  const groups=[],times=order.map(h=>crossing(h,game,duration));
  for(let i=0;i<Math.min(3,order.length);i++)for(let j=i+1;j<order.length;j++){
-  if((times[j]-times[i])/180>.160000001)break;
+  if((times[j]-times[i])/180>.320000001)break;
   let g=new Set([i,j]);
   for(let k=groups.length-1;k>=0;k--)if([...groups[k]].some(n=>g.has(n))){for(const n of groups[k])g.add(n);groups.splice(k,1)}
   groups.push(g);

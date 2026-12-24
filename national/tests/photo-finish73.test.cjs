@@ -18,7 +18,7 @@ for(const [name,times,nums,top,winners] of [
  ['fifth/sixth photo (player sixth)',[[1,110.6],[2,100],[3,102],[4,104],[5,106],[6,110]],[1],5,[6]],
  ['seventh still involved in fifth-place blanket finish',[[1,110.5],[2,100],[3,102],[4,104],[5,106],[6,110],[7,110.25]],[1],5,[6]],
  ['three horses within a length of the player',[[3,100],[2,100.3],[1,100.6]],[1],5,[3]],
- ['exact one-length limit',[[1,100.64],[2,100],[3,105]],[1],5,[2]],
+ ['exact one-length limit',[[1,101.28],[2,100],[3,105]],[1],5,[2]],
  ['two different player contests',[[1,100.4],[2,104.4],[3,100],[4,104]],[1,2],5,[3,4]],
  ['Dream race: distant winner, battle for second/third',[[3,100],[1,106.3],[2,106]],null,3,[2]],
  ['Dream race: separate first and third contests',[[3,100],[1,100.3],[2,107],[4,107.5]],null,3,[3,2]],
@@ -47,7 +47,7 @@ for(const [name,times,nums,top,winners] of [
 test('no replay if the player is over one length behind fifth or only lower ranks are close',()=>{
  const p=replay([[1,100],[2,103],[3,106],[4,109],[5,112],[6,115],[7,115.3]]);
  assert.equal(ctx.cinema(p,[1]),null);assert.equal(ctx.cinema(p,[6]),null);
- assert.equal(ctx.cinema(replay([[1,100],[2,100.65]]),[2]),null);
+ assert.equal(ctx.cinema(replay([[1,100],[2,101.29]]),[2]),null);
  assert.equal(ctx.cinema(replay([[1,100],[2,103],[3,106],[4,109],[5,109.4]]),null,3),null);
  assert.equal(ctx.cinema(replay([[1,100],[2,100.3],[3,106]]),[3]),null);
 });
