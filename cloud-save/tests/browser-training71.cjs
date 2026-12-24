@@ -11,11 +11,23 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://local
  await p.goto(origin+'/');await p.locator('#boot1061').waitFor();
  await p.evaluate(()=>{const store=TSCloudRuntime.gameStorage();store.setItem('ts-trainer-name26','テスト調教師');store.setItem('ts-registration-confirmed28','1');return store.flush()});
  await p.reload();await p.locator('#boot1061 button').click();await p.locator('#titleScreen').getByRole('button',{name:'はじめから',exact:true}).click();
- await p.locator('#storySkip103').click();const cg=p.getByText('新しいスチルを獲得しました！');if(await cg.isVisible())await p.locator('dialog[open]').getByRole('button',{name:'次へ',exact:true}).click();
+ await p.locator('#storySkip103').click();const cg=p.getByText('新しいスチルを獲得しました！'),play=p.locator('dialog[open]').getByRole('button',{name:'プレイする',exact:true});await cg.or(play).first().waitFor();if(await cg.isVisible())await p.locator('dialog[open]').getByRole('button',{name:'次へ',exact:true}).click();
  await p.locator('dialog[open]').getByRole('button',{name:'プレイする',exact:true}).click();
  const snap=()=>p.evaluate(()=>{const st=JSON.parse(TSCloudRuntime.gameStorage().getItem(TSCloudCore.ROOT));return {h:st.s,archive:st.archive,wallet:st.wallet110}});
  await p.locator('#guideNext').click();await p.locator('.guideHead71').filter({hasText:'2/7'}).waitFor();
  const before=await snap();assert.ok(before.h.practice);assert.equal(await p.locator('#trainingStart71').isDisabled(),true);
+ // Exercise the real result presentation with each deterministic outcome, without changing the save.
+ await p.evaluate(()=>{document.querySelectorAll('dialog').forEach(d=>d.remove());window.resultSE72=[];const original=sound;sound=function(k){window.resultSE72.push(k);return original(k)}});
+ const beforeEffects=await snap();
+ for(const [i,outcome,great,expected] of [[0,'調教成功',false,'gain'],[1,'調教失敗',false,'warn'],[2,'調教大成功！',true,'great'],[5,'休養',false,'heal'],[5,'休養完了',false,'heal'],[3,'故障発生',false,'warn']]){
+  await p.evaluate(({i,outcome,great})=>{window.resultSE72=[];const token={executing:false};trainingAction71=token;showTraining71(token,i,s,[1,2,3],-10,outcome,great)},{i,outcome,great});
+  assert.deepEqual(await p.evaluate(()=>resultSE72),[]);
+  await p.locator('#trainingDone71').waitFor();
+  assert.deepEqual(await p.evaluate(()=>resultSE72),[expected]);
+  await p.locator('#trainingDone71').click();assert.deepEqual(await p.evaluate(()=>resultSE72.filter(k=>k!=='click')),[expected]);
+  console.log('PASS result SE '+outcome+' → '+expected+' once, at reveal');
+ }
+ assert.deepEqual(await snap(),beforeEffects);
  await p.locator('#guideSkip').click();await p.locator('#guideContinue71').click();assert.deepEqual(await snap(),before);console.log('PASS tutorial exit cancellation preserves exact save');
  await p.locator('[data-training71="0"]').click();assert.deepEqual(await snap(),before);
  assert.equal(await p.locator('#trainingStart71').isEnabled(),true);assert.equal(await p.locator('#trainingStart71.guideTarget').count(),1);
@@ -26,13 +38,16 @@ const server=http.createServer((req,res)=>{const u=new URL(req.url,'http://local
   console.log('PASS training/tutor controls fit '+width+'x'+height);
  }
  await p.setViewportSize({width:393,height:852});await p.screenshot({path:'/tmp/ts71-selection.png'});
+ await p.evaluate(()=>{window.resultSE72=[]});
  await p.locator('#trainingStart71').click();await p.locator('#trainingPresentation71').waitFor();
+ assert.deepEqual(await p.evaluate(()=>resultSE72.filter(k=>['gain','great','warn','heal'].includes(k))),[]);
  assert.equal(await p.locator('#app').evaluate(x=>x.inert),true);
  // Even repeated direct invocations cannot run another week.
  await p.evaluate(()=>{startTraining71();startTraining71()});
  const after=await snap();assert.equal(after.h.w,before.h.w+1);assert.equal(after.h.energy,before.h.energy-23);assert.ok(after.h.xp[0]>before.h.xp[0]);assert.deepEqual(after.archive,before.archive);
  await p.screenshot({path:'/tmp/ts71-motion.png'});
- await p.locator('#trainingDone71').waitFor();await p.screenshot({path:'/tmp/ts71-result.png'});await p.locator('#trainingDone71').click();assert.equal(await p.locator('#app').evaluate(x=>x.inert),false);
+ await p.locator('#trainingDone71').waitFor();assert.deepEqual(await p.evaluate(()=>resultSE72.filter(k=>['gain','great','warn','heal'].includes(k))),[after.h.great105?'great':'gain']);
+ await p.screenshot({path:'/tmp/ts71-result.png'});await p.locator('#trainingDone71').click();assert.equal(await p.locator('#app').evaluate(x=>x.inert),false);
  await p.locator('.guideHead71').filter({hasText:'3/7'}).waitFor();await p.locator('.guideTarget').click();await p.locator('.guideHead71').filter({hasText:'4/7'}).waitFor();console.log('PASS select → start → animation → one saved week → ability tutorial');
  await p.locator('#guideSkip').click();await p.locator('#guideEnd71').click();await p.locator('dialog[open]').getByRole('button',{name:'本編の馬を選ぶ'}).click();await p.locator('#horseName70').waitFor();
  await p.locator('#name').fill('テスト育成馬');await p.getByRole('button',{name:'育成開始',exact:true}).click();
